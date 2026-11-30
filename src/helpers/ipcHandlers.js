@@ -7,6 +7,7 @@ const https = require("https");
 const crypto = require("crypto");
 const AppUtils = require("../utils");
 const debugLogger = require("./debugLogger");
+const { buildAnthropicRequest, extractAnthropicText } = require("./anthropicRequest");
 const { i18nMain, changeLanguage } = require("./i18nMain");
 const {
   applyDictionaryCorrections,
@@ -1734,13 +1735,13 @@ class IPCHandlers {
             throw new Error("No model specified for Anthropic API call");
           }
 
-          const requestBody = {
-            model: modelId,
-            messages: [{ role: "user", content: userPrompt }],
-            system: systemPrompt,
-            max_tokens: config?.maxTokens || Math.max(100, Math.min(text.length * 2, 4096)),
-            temperature: config?.temperature || 0.3,
-          };
+          const requestBody = buildAnthropicRequest({
+            modelId,
+            text: userPrompt,
+            systemPrompt,
+            maxTokens: config?.maxTokens,
+            temperature: config?.temperature,
+          });
 
           const response = await fetch("https://api.anthropic.com/v1/messages", {
             method: "POST",
@@ -1768,7 +1769,11 @@ class IPCHandlers {
           }
 
           const data = await response.json();
-          return { success: true, text: data.content[0].text.trim() };
+          const replyText = extractAnthropicText(data);
+          if (!replyText) {
+            throw new Error(`Anthropic returned no text (stop reason: ${data.stop_reason})`);
+          }
+          return { success: true, text: replyText };
         } catch (error) {
           debugLogger.error("Anthropic reasoning error:", error);
           return { success: false, error: error.message };
