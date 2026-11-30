@@ -74,7 +74,7 @@ test("a chosen polish model keeps the provider it was chosen under", () => {
   defaults.migrateToLocalFirstDefaults(store);
   assert.equal(store.getItem("reasoningProvider"), "openai");
 
-  const explicit = storage({ reasoningModel: "claude-haiku-4-5", reasoningProvider: "anthropic" });
+  const explicit = storage({ reasoningModel: "claude-haiku-5-5", reasoningProvider: "anthropic" });
   defaults.migrateToLocalFirstDefaults(explicit);
   assert.equal(explicit.getItem("reasoningProvider"), "anthropic");
 });

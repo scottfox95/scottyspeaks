@@ -246,8 +246,9 @@ Environment variables persisted to `.env` (via `saveAllKeysToEnvFile()`):
     - Codex Opus 4.6 (`Codex-opus-4-6`) - Most capable Codex model
   - **Google Gemini** (Direct API integration):
     - Gemini 3.1 Pro (`gemini-3.1-pro-preview`) - Most capable Gemini model
-    - Gemini 3 Flash (`gemini-3-flash-preview`) - Ultra-fast, high-capability next-gen model
-    - Gemini 2.5 Flash Lite (`gemini-2.5-flash-lite`) - Lowest latency and cost
+    - Gemini 3.8 Flash (`gemini-3.8-flash`) - Ultra-fast, high-capability next-gen model
+    - Gemini 3.5 Flash Lite (`gemini-3.5-flash-lite`) - Lowest latency and cost
+    - Gemini 3 Flash (`gemini-3-flash-preview`) and 2.5 Flash Lite (`gemini-2.5-flash-lite`) stay selectable
   - **Local**: GGUF models via llama.cpp (Qwen, Llama, Mistral, GPT-OSS)
 
 ### 8. Model Registry Architecture
