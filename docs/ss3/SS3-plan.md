@@ -20,6 +20,8 @@ SS3 is the same engine as SS2, which is already excellent: Parakeet on the Neura
 
 **Don't rewrite; subtract and harden.** All three reviewers reached that independently.
 
+**For Scott, SS3 also becomes a better Granola** (added December 5). Meetings are detected and recorded on the Mac. His own jottings are turned into full notes with a summary and action items, each checked against the transcript, then filed in Obsidian automatically. A brief appears before each call, built from the calendar and past notes. See "Meetings: a better Granola". That's milestone M1.5, after dictation-first M1.
+
 "10x better" here means:
 
 | | SS2 today | SS3 target |
@@ -204,6 +206,159 @@ In order of payoff:
 3. **Paste outcomes measured per app,** so failures in one specific app show up in the data instead of in a demo.
 4. **Sync** of dictionary, aliases, snippets and style between his Macs (M2 or later).
 
+## Meetings: a better Granola
+
+Added December 5 at Scott's request: "I'm hoping the ss3 you're improving kind of turned into a better granola for me?"
+
+**Yes, and SS2 is closer than it looks.** Granola's trick is simple: you jot a few lines during the call, and afterwards it turns those jottings into full notes using the transcript. SS2 already has the hard, private half of that:
+
+- **Recording:** microphone and system audio from any Mac call (`meeting-recorder.swift`, ScreenCaptureKit).
+- **Transcription:** local Parakeet on the Neural Engine, about 2.7 s for a 22-minute call.
+- **Speaker labels:** local Nemotron diarization, 98.75% word agreement with the cloud transcript.
+- **Notes during the call:** a notes editor with Mark moment, Action item and outline buttons.
+- **Call detection:** Zoom, Teams, Webex, FaceTime, Slack huddles and browser calls, read from macOS power assertions (`meetingActivity.js`).
+- **Recordings never fail silently:** alerts on any stop the person didn't ask for.
+- **Filing:** Markdown saved into pinned folders that refuses to overwrite.
+- **Agent access:** an MCP bridge that lets Scott's agents read calls he shares and submit drafts with citations.
+
+What's missing is the half people actually feel. `docs/CALL_NOTES.md` says so itself: "Automatic summaries, decisions and action extraction are potential follow-ups, not enabled features." Also missing: starting without thinking about it, context before the call, and memory across calls.
+
+**Where SS3 beats Granola:**
+- **Everything stays on the Mac by default:** audio, transcript and notes.
+- **Real speaker names.** Granola labels "Me" and "Them"; SS3 has per-speaker diarization.
+- **Scott's own vocabulary:** custom dictionary plus "sounds like" aliases, so "Aravo" and "Echad" come out right.
+- **Notes land in Obsidian** next to everything else he knows, not in another app's silo.
+- **His agents can work with the notes:** Echad and Claude Code through the existing bridge, and the brain/advisor skills over the vault.
+
+### The experience, start to finish
+
+1. **5 minutes before: the brief.**
+   - A small card appears for each calendar event that has a call link or other attendees.
+   - It shows who's coming and the last 1–3 meeting notes with those people from the vault.
+   - It shows **open action items** from those notes: unchecked `- [ ]` tasks, both his and theirs.
+   - It shows the invite's agenda, plus one line: "Last time you said you'd send the proposal."
+   - Built locally from his own notes only. One click opens the full brief as a note.
+2. **Call starts: one click, or none.**
+   - `meetingActivity.js` already sees the call. SS3 adds a notification: "Zoom call with Dana: take notes?"
+   - Per person or calendar rule: always, ask, or never (for example, auto-start for recurring internal calls).
+   - The note is pre-filled from the calendar event: title, attendees, agenda.
+3. **During: a floating notepad and a live transcript.**
+   - A compact always-on-top notepad. Scott types the few things that matter.
+   - **Every line he types is stamped with the audio time.** That timestamp is what makes the after-call merge accurate.
+   - A collapsible live transcript runs beside it. Parakeet does 10 s of audio in 74 ms, so near-real-time is cheap if audio is fed in 5–10 s chunks during the recording.
+   - Hotkeys:
+     - **Mark moment** (already exists);
+     - **"That's an action item"**, which tags the last 30 s;
+     - dictation into the notepad with the normal hotkey.
+4. **Call ends: notes ready in about a minute.**
+   - Recording stops when the call's power assertion goes away. The existing auto-stop and alerts stay as the safety net.
+   - Then: final transcription, speaker labels, and naming each speaker from the attendee list. The person on the mic is Scott. The others start numbered; one click names a speaker, and the name sticks to that voice for future calls once a voice-print is saved (M2+).
+   - Then **Enhance**:
+     - Scott's jottings are the skeleton. Each one is expanded from the transcript around its timestamp, in his voice.
+     - A short summary: 3–5 bullets.
+     - **Decisions.**
+     - **Action items** with an owner and a date where one was spoken.
+5. **Filed to Obsidian automatically** into a chosen vault folder, one note per meeting:
+   - **Frontmatter:** date, start and end, duration, attendees as `[[Person]]` links, calendar event id, app (Zoom/Meet/Teams), tags.
+   - **Body:** summary, decisions, action items as Obsidian tasks (`- [ ] Send Dana the proposal (due 12/9) [[Dana]]`), then his enhanced notes.
+   - **Transcript** in a linked `…-transcript.md`, so the main note stays readable.
+   - **Audio:** an optional link.
+   - The existing refuse-to-overwrite and "Save a copy" rules apply. Edits he makes in Obsidian are never clobbered by a re-run.
+6. **Afterwards: ask across meetings.**
+   - "What did I promise Alon?" or "When did we last talk pricing with Aidify?"
+   - Answered from the vault, and every answer cites the meeting note and transcript time.
+   - First via his agents. The MCP bridge gains `search_calls`, and the vault is already readable by Echad and the brain skill.
+   - Later (M2+) by voice, with a hotkey: hold it and ask.
+
+### The guard that matters: nothing invented
+
+The polish work already proved that local models invent: cut-off dictations got "completed" into plans nobody said. Meeting summaries are riskier because nobody re-reads the transcript. So:
+
+- **Every summary bullet, decision and action item must cite transcript segment ids.** The call-agent bridge already has this evidence model with `submit_draft` citations; reuse it.
+- **Deterministic checks reject:**
+  - any item without a citation;
+  - any owner name not spoken or not in the attendees;
+  - any date or number that doesn't appear in the cited span.
+- Rejected items are dropped, not "fixed". The note says "2 items need review", and those items link to the transcript.
+- **Build a small eval set first:** 5–10 of Scott's real calls where he marks the true action items once. Then track precision and recall for every prompt and model change. This is the same measure-first habit the CLAUDE.md polish notes ask for.
+
+### Which model writes the notes
+
+An hour of call is about 10k words, roughly 13k tokens.
+
+- **Local by default.** Today llama-server's context is clamped to 16k because larger contexts crash Metal on 16 GB Macs.
+  - Option one: map-reduce. Summarise 10-minute chunks around Scott's jottings, then merge.
+  - Option two: on a Mac with enough memory, such as the Studio, raise the context and run one pass. Measure it.
+  - Either way it runs after the call, so a minute is fine.
+- **Cloud is optional, per meeting or per folder rule,** never automatic. Use Claude Sonnet 5.5 through Scott's own key, kept in `safeStorage` as OpenRouter's already is. It produces better long-context notes for calls where privacy allows.
+- **The card says plainly which one ran.** Local first, because "private on your Mac" is the reason this beats Granola.
+
+### Consent and recording indicators
+
+- **Visible while recording:**
+  - macOS shows its own screen/audio capture indicator, which we don't hide.
+  - SS3 adds a red menu-bar dot and the notepad's timer.
+  - The existing banner appears if recording stops unexpectedly.
+- **A consent nudge on every recording with outside attendees:**
+  - one-click **"Paste consent line"** into the meeting chat, for example "Heads up: I take private notes with a recorder on my Mac. OK?" The text is editable;
+  - a per-contact "already agreed" memory;
+  - a setting for **all-party-consent mode** (California and other states), which requires a click before recording starts.
+- **Transcript-only mode:**
+  - Audio is deleted once the transcript and speaker labels are done. That's how Granola works, and it lowers the stakes.
+  - Or keep audio for N days (default 30) for re-transcription.
+- **Never records** when the meeting app is in a call nobody asked about and the rule is "never". "Ask" is the default for any new contact.
+
+### Calendar
+
+- **Read calendars through macOS Calendar (EventKit)** from a small native helper. It's local, needs no OAuth, and works with any account (Google, iCloud, Exchange) that's added in System Settings → Internet Accounts.
+- **Calendar access is asked just in time,** the first time Scott turns on briefs. It sits in the permission service like every other grant.
+- **Google Calendar API only as a fallback** if his calendars aren't in macOS Calendar. That needs OAuth and should be avoided.
+
+### Permissions this adds
+
+| Permission | When it's asked | Where it fits |
+|---|---|---|
+| Screen & System Audio Recording | First meeting recording | Already used; macOS 15+ |
+| Calendar | When briefs are turned on | New |
+| Notifications | For the "take notes?" and brief cards | New |
+
+None of these is in onboarding. Earlier SS2 test sessions found the Studio had no Screen & System Audio grant, so Scott must grant it once before any real test there.
+
+### Where it fits
+
+**M1 stays dictation-first.** Alon asked for dictation; meetings add permissions, macOS 15 and consent questions that don't belong on a friend's first run.
+
+**New milestone: M1.5, Meetings for Scott (about 3–4 weeks).** It starts as soon as M1's code is done, which can be while Apple enrollment is still pending. It runs ahead of M2, because Scott uses it daily and his use is the best test.
+
+- **Phase A (about 1.5 weeks):**
+  - auto-detect and "take notes?";
+  - the floating notepad with timestamped jottings;
+  - Enhance, local with map-reduce, plus the citation guard;
+  - automatic Obsidian filing with frontmatter and tasks;
+  - consent line and transcript-only mode;
+  - the 5–10 call eval set.
+- **Phase B (about 1.5 weeks):**
+  - EventKit calendar, attendee pre-fill and speaker naming;
+  - the pre-meeting brief, with open action items from past notes;
+  - the live transcript;
+  - optional per-meeting cloud model;
+  - `search_calls` on the MCP bridge.
+- **Phase C (during or after M2):**
+  - ask-across-meetings by voice;
+  - voice-prints that remember speakers;
+  - offering Meetings to clients as an Advanced feature that's off by default, with consent on.
+- **Exit test:** a week of Scott's real calls, measured on three things:
+  1. Every call he wanted captured was captured, with no silent misses.
+  2. Action-item precision of at least 90% on the eval set.
+  3. A note is in the vault within 2 minutes of hanging up.
+
+### Effect on the open questions
+
+- **Q4 (Apple Silicon, macOS 14+):** dictation stays 14+. **Meetings needs macOS 15+.** Scott's Macs are fine; clients on 14 just don't see Meetings.
+- **Q6 (clients and call recording):** changes. Meetings becomes a **first-class feature for Scott** and stays off by default for clients until Phase C. The Advanced switch still hides it on a gift install.
+- **Q7 (telemetry):** unchanged: none. Meeting content never leaves the Mac unless Scott picks the cloud model for that meeting.
+- **New questions, listed below:** 8–11.
+
 ## Milestones
 
 ### M0: needs Scott (can start today)
@@ -228,6 +383,10 @@ In order of payoff:
    - Then take one update with one click and confirm no re-grant is needed.
    - Then Alon does the same on his Mac.
 
+### M1.5: Meetings for Scott (about 3–4 weeks)
+
+The "better Granola" work, described in its own section above: Phase A (notes and Obsidian filing), then Phase B (calendar, briefs, live transcript). It starts when M1's code is done and runs ahead of M2.
+
 ### M2: client gift (about 3–4 more weeks)
 
 - **Memory tiers:** measured on a real 8 GB Mac; small polish model; idle unload.
@@ -247,7 +406,8 @@ In order of payoff:
 - **8 GB Macs.** Polish memory use and quality are unmeasured. That's why 8 GB ships with polish off.
 - **Scott's own move.** His Macs re-grant once and import SS2 data. Do it on the Studio first, with SS2 still installed beside SS3.
 - **Licences.** Check OpenWhispr attribution (MIT) and each model's licence (Parakeet, Qwen, Granite, Nemotron) before giving the app to clients.
-- **Call recording for clients.** Recording-consent law varies by state. It stays behind Advanced and out of onboarding.
+- **Call recording for clients.** Recording-consent law varies by state. It stays behind Advanced and out of onboarding. For Scott, Meetings ships with the consent line and an all-party-consent mode.
+- **Invented meeting content.** A wrong action item in a client note is worse than none. Ship Meetings only with the citation guard and the eval set (see Meetings).
 - **Scott's main checkout** (`~/Projects/Personal/ScottySpeaks`) is on an old 0.3.8 working copy. Everything from `feat/local-call-diarization` is already merged into `main` (`git log main..feat/local-call-diarization` is empty), so this plan builds on `main`. Park that checkout before SS3 work starts. This job didn't touch it.
 
 ## Needs from Scott
@@ -257,5 +417,9 @@ In order of payoff:
 3. **Update hosting:** OK to keep using public GitHub Releases on `scottfox95/scottyspeaks`? It's free and already works.
 4. **Apple Silicon only, macOS 14+:** confirm. Intel friends would be told up front that their Mac isn't supported.
 5. **Alon's Mac:** which model, how much RAM and which macOS. It decides whether polish is on for him.
-6. **Clients and call recording:** hidden behind Advanced (my recommendation), or offered?
+6. **Clients and call recording** (updated for Meetings): first-class for you, and off by default on client installs until Meetings Phase C. That's my recommendation; or offer it to clients from the start?
 7. **Telemetry:** I recommend none, only a "Copy diagnostics" button the person chooses to use.
+8. **Meeting notes folder:** which vault folder do meeting notes go to, and do person pages already exist to link as `[[Person]]`?
+9. **Which model writes meeting notes:** local only (my default), or allow Claude through your own key, chosen per meeting or per folder rule?
+10. **Audio retention:** transcript-only, where audio is deleted after transcription (my recommendation for client calls), or keep audio for 30 days?
+11. **Calendar:** are your Google calendars added to macOS Calendar? If so, the brief needs no Google sign-in.
