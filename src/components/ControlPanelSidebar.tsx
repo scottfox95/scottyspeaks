@@ -27,9 +27,11 @@ interface ControlPanelSidebarProps {
   onViewChange: (view: ControlPanelView) => void;
   onOpenSettings: () => void;
   updateAction?: React.ReactNode;
+  advanced?: boolean;
 }
 
 export default function ControlPanelSidebar({
+  advanced = false,
   activeView,
   onViewChange,
   onOpenSettings,
@@ -66,9 +68,14 @@ export default function ControlPanelSidebar({
       label: t("workspace.workspace"),
       items: [
         { id: "home", label: t("workspace.dictation"), icon: AudioLines },
-        { id: "meetings", label: t("meetings.title"), icon: Headphones },
-        { id: "screen", label: t("screenRecordings.title"), icon: MonitorPlay },
-        { id: "personal-notes", label: t("sidebar.notes"), icon: NotebookPen },
+        // Call notes, screen recording and personal notes are Advanced only.
+        ...(advanced
+          ? [
+              { id: "meetings", label: t("meetings.title"), icon: Headphones },
+              { id: "screen", label: t("screenRecordings.title"), icon: MonitorPlay },
+              { id: "personal-notes", label: t("sidebar.notes"), icon: NotebookPen },
+            ]
+          : []),
       ],
     },
     {
@@ -91,7 +98,7 @@ export default function ControlPanelSidebar({
           className="text-xl font-semibold text-foreground tracking-tight"
           style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}
         >
-          SS2
+          ScottySpeaks
         </span>
       </div>
 

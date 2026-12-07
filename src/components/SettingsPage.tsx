@@ -16,7 +16,9 @@ import {
 } from "lucide-react";
 import MicPermissionWarning from "./ui/MicPermissionWarning";
 import MicrophoneSettings from "./ui/MicrophoneSettings";
-import PermissionCard from "./ui/PermissionCard";
+import PermissionsPanel from "./PermissionsPanel";
+import AdvancedSwitch from "./AdvancedSwitch";
+import { useAppMode } from "../hooks/useAppMode";
 import TranscriptionModelPicker from "./TranscriptionModelPicker";
 import { ConfirmDialog, AlertDialog } from "./ui/dialog";
 import { useSettings } from "../hooks/useSettings";
@@ -521,6 +523,7 @@ export default function SettingsPage({ activeSection = "general" }: SettingsPage
 
   const whisperHook = useWhisper();
   const permissionsHook = usePermissions(showAlertDialog);
+  const { advanced } = useAppMode();
   useClipboard(showAlertDialog);
   const { agentName, setAgentName } = useAgentName();
   const [agentNameInput, setAgentNameInput] = useState(agentName);
@@ -692,18 +695,6 @@ export default function SettingsPage({ activeSection = "general" }: SettingsPage
       }
     };
   }, [installInitiated, showAlertDialog, t]);
-
-  const resetAccessibilityPermissions = () => {
-    const message = t("settingsPage.permissions.resetAccessibility.description");
-
-    showConfirmDialog({
-      title: t("settingsPage.permissions.resetAccessibility.title"),
-      description: message,
-      onConfirm: () => {
-        permissionsHook.openAccessibilitySettings();
-      },
-    });
-  };
 
   const handleRemoveModels = useCallback(() => {
     if (isRemovingModels) return;
@@ -1514,29 +1505,9 @@ export default function SettingsPage({ activeSection = "general" }: SettingsPage
                 description={t("settingsPage.permissions.description")}
               />
 
-              <div className="space-y-3">
-                <PermissionCard
-                  icon={Mic}
-                  title={t("settingsPage.permissions.microphoneTitle")}
-                  description={t("settingsPage.permissions.microphoneDescription")}
-                  granted={permissionsHook.micPermissionGranted}
-                  onRequest={permissionsHook.requestMicPermission}
-                  buttonText={t("settingsPage.permissions.test")}
-                  onOpenSettings={permissionsHook.openMicPrivacySettings}
-                />
-
-                {platform === "darwin" && (
-                  <PermissionCard
-                    icon={Shield}
-                    title={t("settingsPage.permissions.accessibilityTitle")}
-                    description={t("settingsPage.permissions.accessibilityDescription")}
-                    granted={permissionsHook.accessibilityPermissionGranted}
-                    onRequest={permissionsHook.testAccessibilityPermission}
-                    buttonText={t("settingsPage.permissions.testAndGrant")}
-                    onOpenSettings={permissionsHook.openAccessibilitySettings}
-                  />
-                )}
-              </div>
+              {/* Live states from the main-process permission service, each
+                  with a one-click fix, plus "Copy diagnostics". */}
+              <PermissionsPanel />
 
               {!permissionsHook.micPermissionGranted && permissionsHook.micPermissionError && (
                 <MicPermissionWarning
@@ -1545,34 +1516,6 @@ export default function SettingsPage({ activeSection = "general" }: SettingsPage
                   onOpenPrivacySettings={permissionsHook.openMicPrivacySettings}
                 />
               )}
-
-
-              {platform === "darwin" && (
-                <div className="mt-5">
-                  <p className="text-xs font-medium text-foreground mb-3">
-                    {t("settingsPage.permissions.troubleshootingTitle")}
-                  </p>
-                  <SettingsPanel>
-                    <SettingsPanelRow>
-                      <SettingsRow
-                        label={t("settingsPage.permissions.resetAccessibility.label")}
-                        description={t(
-                          "settingsPage.permissions.resetAccessibility.rowDescription"
-                        )}
-                      >
-                        <Button
-                          onClick={resetAccessibilityPermissions}
-                          variant="ghost"
-                          size="sm"
-                          className="text-foreground/70 hover:text-foreground"
-                        >
-                          {t("settingsPage.permissions.troubleshoot")}
-                        </Button>
-                      </SettingsRow>
-                    </SettingsPanelRow>
-                  </SettingsPanel>
-                </div>
-              )}
             </div>
           </div>
         );
@@ -1580,21 +1523,27 @@ export default function SettingsPage({ activeSection = "general" }: SettingsPage
       case "system":
         return (
           <div className="space-y-6">
-            {/* Diagnostics */}
-            <div>
-              <SectionHeader
-                title={t("settingsPage.diagnostics.title", { defaultValue: "Diagnostics" })}
-                description={t("settingsPage.diagnostics.description", {
-                  defaultValue:
-                    "Check why dictation is slow or unformatted on this Mac, then copy the report.",
-                })}
-              />
-              <SettingsPanel>
-                <SettingsPanelRow>
-                  <DiagnosticsPanel />
-                </SettingsPanelRow>
-              </SettingsPanel>
-            </div>
+            {/* Advanced switch */}
+            <AdvancedSwitch />
+
+            {/* Performance diagnostics (Advanced; everyone gets "Copy
+                diagnostics" under Privacy → Permissions) */}
+            {advanced && (
+              <div>
+                <SectionHeader
+                  title={t("settingsPage.diagnostics.title", { defaultValue: "Diagnostics" })}
+                  description={t("settingsPage.diagnostics.description", {
+                    defaultValue:
+                      "Check why dictation is slow or unformatted on this Mac, then copy the report.",
+                  })}
+                />
+                <SettingsPanel>
+                  <SettingsPanelRow>
+                    <DiagnosticsPanel />
+                  </SettingsPanelRow>
+                </SettingsPanel>
+              </div>
+            )}
 
             {/* Software Updates */}
             <div>
@@ -1606,9 +1555,13 @@ export default function SettingsPage({ activeSection = "general" }: SettingsPage
                     description={
                       updateStatus.isDevelopment
                         ? t("settingsPage.general.updates.devMode")
-                        : isUpdateAvailable
-                          ? t("settingsPage.general.updates.newVersionAvailable")
-                          : t("settingsPage.general.updates.latestVersion")
+                        : updateStatus.updatesConfigured === false
+                          ? t("ss3.updater.notConfigured")
+                          : updateStatus.lastError
+                            ? updateStatus.lastError
+                            : isUpdateAvailable
+                              ? t("settingsPage.general.updates.newVersionAvailable")
+                              : t("settingsPage.general.updates.latestVersion")
                     }
                   >
                     <div className="flex items-center gap-2.5">
@@ -1780,20 +1733,22 @@ export default function SettingsPage({ activeSection = "general" }: SettingsPage
                           version: updateInfo.version,
                         })}
                       </p>
-                      <div
-                        className="text-xs text-muted-foreground [&_ul]:list-disc [&_ul]:pl-4 [&_ul]:space-y-1 [&_ol]:list-decimal [&_ol]:pl-4 [&_ol]:space-y-1 [&_li]:pl-1 [&_p]:mb-2 [&_p:last-child]:mb-0 [&_a]:text-link [&_a]:underline"
-                        dangerouslySetInnerHTML={{ __html: updateInfo.releaseNotes }}
-                      />
+                      {/* Plain text only: notes are never rendered as HTML. */}
+                      <p className="text-xs text-muted-foreground whitespace-pre-wrap break-words">
+                        {updateInfo.releaseNotes}
+                      </p>
                     </div>
                   )}
                 </SettingsPanelRow>
               </SettingsPanel>
             </div>
 
-            {/* Developer Tools */}
-            <div className="border-t border-border/40 pt-6">
-              <DeveloperSection />
-            </div>
+            {/* Developer Tools (Advanced) */}
+            {advanced && (
+              <div className="border-t border-border/40 pt-6">
+                <DeveloperSection />
+              </div>
+            )}
 
             {/* Data Management */}
             <div className="border-t border-border/40 pt-6">

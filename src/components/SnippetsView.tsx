@@ -98,7 +98,7 @@ export default function SnippetsView() {
   };
 
   const examples = [
-    { keyword: "my email", expansion: "scott.f.tenenbaum@gmail.com" },
+    { keyword: "my email", expansion: "you@example.com" },
     { keyword: "linkedin", expansion: "https://linkedin.com/in/..." },
     { keyword: "intro", expansion: "Hey, would love to find some time to chat..." },
   ];
@@ -233,7 +233,7 @@ export default function SnippetsView() {
                 <textarea
                   value={expansion}
                   onChange={(e) => setExpansion(e.target.value)}
-                  placeholder="e.g. scott.f.tenenbaum@gmail.com"
+                  placeholder="e.g. you@example.com"
                   rows={3}
                   className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                 />

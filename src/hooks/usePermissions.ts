@@ -2,360 +2,138 @@ import { openRecordingMicrophone } from "../helpers/recordingActivity";
 import { useState, useCallback, useEffect } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import type { PasteToolsResult } from "../types/electron";
-import { useLocalStorage } from "./useLocalStorage";
+import type { PermissionStates } from "../types/electron";
 
+/**
+ * Permission state comes from the main-process permission service
+ * (src/helpers/permissionService.js), which is the only source of truth.
+ * There is no localStorage cache any more: a cached "granted" outlived
+ * re-signs and showed switches as on when they weren't.
+ *
+ * Reading state never opens a dialog. requestMicPermission and
+ * requestAccessibilityPermission are the only calls that do, and only when
+ * the person clicked something.
+ */
 export interface UsePermissionsReturn {
-  // State
+  state: PermissionStates;
   micPermissionGranted: boolean;
   accessibilityPermissionGranted: boolean;
   micPermissionError: string | null;
-  pasteToolsInfo: PasteToolsResult | null;
-  isCheckingPasteTools: boolean;
-
-  requestMicPermission: () => Promise<void>;
+  requestMicPermission: () => Promise<boolean>;
+  requestAccessibilityPermission: () => Promise<void>;
+  /** Kept for existing callers: same as requestAccessibilityPermission. */
   testAccessibilityPermission: () => Promise<void>;
-  checkPasteToolsAvailability: () => Promise<PasteToolsResult | null>;
   openMicPrivacySettings: () => Promise<void>;
   openSoundInputSettings: () => Promise<void>;
   openAccessibilitySettings: () => Promise<void>;
-  setMicPermissionGranted: (granted: boolean) => void;
-  setAccessibilityPermissionGranted: (granted: boolean) => void;
+  refresh: () => Promise<void>;
 }
 
-export interface UsePermissionsProps {
-  showAlertDialog: (dialog: { title: string; description?: string }) => void;
-}
-
-
-
-const getPlatformSettingsPath = (t: TFunction): string => {
-  if (typeof navigator !== "undefined") {
-    const ua = navigator.userAgent.toLowerCase();
-    if (ua.includes("win")) return t("hooks.permissions.paths.windowsMicrophone");
-    if (ua.includes("linux")) return t("hooks.permissions.paths.linuxSound");
-  }
-  return t("hooks.permissions.paths.defaultSound");
+const UNKNOWN: PermissionStates = {
+  microphone: "not-asked",
+  accessibility: "not-asked",
+  screen: "not-asked",
 };
 
-const getPlatformPrivacyPath = (t: TFunction): string => {
-  if (typeof navigator !== "undefined") {
-    const ua = navigator.userAgent.toLowerCase();
-    if (ua.includes("win")) return t("hooks.permissions.paths.windowsMicrophone");
-    if (ua.includes("linux")) return t("hooks.permissions.paths.linuxPrivacy");
-  }
-  return t("hooks.permissions.paths.defaultPrivacy");
-};
-
-const getPlatform = (): "darwin" | "win32" | "linux" => {
-  if (typeof window !== "undefined" && window.electronAPI?.getPlatform) {
-    const platform = window.electronAPI.getPlatform();
-    if (platform === "darwin" || platform === "win32" || platform === "linux") {
-      return platform;
-    }
-  }
-  // Fallback to user agent detection
-  if (typeof navigator !== "undefined") {
-    const ua = navigator.userAgent.toLowerCase();
-    if (ua.includes("mac")) return "darwin";
-    if (ua.includes("win")) return "win32";
-    if (ua.includes("linux")) return "linux";
-  }
-  return "darwin"; // Default fallback
-};
-
-const describeMicError = (error: unknown, t: TFunction): string => {
-  if (!error || typeof error !== "object") {
-    return t("hooks.permissions.micErrors.accessFailed");
-  }
-
-  const err = error as { name?: string; message?: string };
+export const describeMicError = (error: unknown, t: TFunction): string => {
+  const err = (error && typeof error === "object" ? error : {}) as { name?: string; message?: string };
   const name = err.name || "";
-  const message = (err.message || "").toLowerCase();
-  const settingsPath = getPlatformSettingsPath(t);
-  const privacyPath = getPlatformPrivacyPath(t);
-
-  if (name === "NotFoundError") {
-    return t("hooks.permissions.micErrors.noMicrophones", { settingsPath });
-  }
-
-  if (name === "NotAllowedError" || name === "SecurityError") {
+  const settingsPath = t("hooks.permissions.paths.defaultSound");
+  const privacyPath = t("hooks.permissions.paths.defaultPrivacy");
+  if (name === "NotFoundError") return t("hooks.permissions.micErrors.noMicrophones", { settingsPath });
+  if (name === "NotAllowedError" || name === "SecurityError")
     return t("hooks.permissions.micErrors.permissionDenied", { privacyPath });
-  }
-
-  if (name === "NotReadableError" || name === "AbortError") {
+  if (name === "NotReadableError" || name === "AbortError")
     return t("hooks.permissions.micErrors.couldNotStart", { settingsPath });
-  }
-
-  if (message.includes("no audio input") || message.includes("not available")) {
-    return t("hooks.permissions.micErrors.noActiveInput", { settingsPath });
-  }
-
   return t("hooks.permissions.micErrors.unknown", {
     error: err.message || t("hooks.permissions.micErrors.unknownFallback"),
   });
 };
 
+/**
+ * @param options.poll  poll every 500 ms while mounted (onboarding's
+ *                      permission screens, Settings → Permissions)
+ */
 export const usePermissions = (
-  showAlertDialog?: UsePermissionsProps["showAlertDialog"]
+  _showAlertDialog?: unknown,
+  options: { poll?: boolean } = {}
 ): UsePermissionsReturn => {
   const { t } = useTranslation();
-  const [micPermissionGranted, setMicPermissionGranted] = useLocalStorage(
-    "micPermissionGranted",
-    false,
-    {
-      serialize: String,
-      deserialize: (value) => value === "true",
-    }
-  );
+  const [state, setState] = useState<PermissionStates>(UNKNOWN);
   const [micPermissionError, setMicPermissionError] = useState<string | null>(null);
-  const [accessibilityPermissionGranted, setAccessibilityPermissionGranted] = useLocalStorage(
-    "accessibilityPermissionGranted",
-    false,
-    {
-      serialize: String,
-      deserialize: (value) => value === "true",
-    }
-  );
-  const [pasteToolsInfo, setPasteToolsInfo] = useState<PasteToolsResult | null>(null);
-  const [isCheckingPasteTools, setIsCheckingPasteTools] = useState(false);
+  const api = typeof window !== "undefined" ? window.electronAPI : undefined;
 
-  const openSystemSettings = useCallback(
-    async (
-      settingType: "microphone" | "sound" | "accessibility",
-      apiMethod: () => Promise<{ success: boolean; error?: string } | undefined> | undefined
-    ) => {
-      const titles = {
-        microphone: t("hooks.permissions.settingsTitles.microphone"),
-        sound: t("hooks.permissions.settingsTitles.sound"),
-        accessibility: t("hooks.permissions.settingsTitles.accessibility"),
-      };
-      const unableToOpenDescriptions = {
-        microphone: t("hooks.permissions.settingsErrors.unableToOpenMicrophone"),
-        sound: t("hooks.permissions.settingsErrors.unableToOpenSound"),
-        accessibility: t("hooks.permissions.settingsErrors.unableToOpenAccessibility"),
-      };
-      try {
-        const result = await apiMethod?.();
-        if (result && !result.success && result.error) {
-          showAlertDialog?.({ title: titles[settingType], description: result.error });
-        }
-      } catch (error) {
-        console.error(`Failed to open ${settingType} settings:`, error);
-        showAlertDialog?.({
-          title: titles[settingType],
-          description: unableToOpenDescriptions[settingType],
-        });
-      }
-    },
-    [showAlertDialog, t]
-  );
+  const refresh = useCallback(async () => {
+    const next = await api?.permissionsRefresh?.();
+    if (next) setState(next);
+  }, [api]);
 
-  const openMicPrivacySettings = useCallback(
-    () => openSystemSettings("microphone", window.electronAPI?.openMicrophoneSettings),
-    [openSystemSettings]
-  );
+  useEffect(() => {
+    let alive = true;
+    api?.permissionsGet?.().then((s) => alive && s && setState(s));
+    const dispose = api?.onPermissionsChanged?.((s) => setState(s));
+    const onFocus = () => void refresh();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      alive = false;
+      dispose?.();
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [api, refresh]);
 
-  const openSoundInputSettings = useCallback(
-    () => openSystemSettings("sound", window.electronAPI?.openSoundInputSettings),
-    [openSystemSettings]
-  );
-
-  const openAccessibilitySettings = useCallback(
-    () => openSystemSettings("accessibility", window.electronAPI?.openAccessibilitySettings),
-    [openSystemSettings]
-  );
+  useEffect(() => {
+    if (!options.poll) return;
+    void api?.permissionsPoll?.(true);
+    return () => {
+      void api?.permissionsPoll?.(false);
+    };
+  }, [api, options.poll]);
 
   const requestMicPermission = useCallback(async () => {
-    if (!navigator?.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
-      const message = t("hooks.permissions.micUnavailable");
-      setMicPermissionError(message);
-      if (showAlertDialog) {
-        showAlertDialog({
-          title: t("hooks.permissions.titles.microphoneUnavailable"),
-          description: message,
-        });
-      } else {
-        alert(message);
-      }
-      return;
-    }
-
     setMicPermissionError(null);
-
+    const next = await api?.permissionsRequest?.("microphone");
+    if (next) setState(next);
+    if (next && next.microphone !== "granted") {
+      setMicPermissionError(t("hooks.permissions.micErrors.permissionDenied", {
+        privacyPath: t("hooks.permissions.paths.defaultPrivacy"),
+      }));
+      return false;
+    }
+    // Opening the device proves more than the TCC flag: a missing or busy
+    // microphone shows up here.
     try {
-      // macOS hardened runtime requires main-process mic prompt before getUserMedia works
-      if (window.electronAPI?.requestMicrophoneAccess) {
-        try {
-          await window.electronAPI.requestMicrophoneAccess();
-        } catch {
-          // ignored — getUserMedia below will surface the error
-        }
-      }
-
       const microphone = await openRecordingMicrophone({ audio: true });
       await microphone.release();
-      setMicPermissionGranted(true);
-      setMicPermissionError(null);
+      return true;
     } catch (err) {
-      console.error("Microphone permission denied:", err);
-      const message = describeMicError(err, t);
-      setMicPermissionError(message);
-      if (showAlertDialog) {
-        showAlertDialog({
-          title: t("hooks.permissions.titles.microphonePermissionRequired"),
-          description: message,
-        });
-      } else {
-        alert(message);
-      }
+      setMicPermissionError(describeMicError(err, t));
+      return false;
     }
-  }, [showAlertDialog, t]);
+  }, [api, t]);
 
-  const checkPasteToolsAvailability = useCallback(async (): Promise<PasteToolsResult | null> => {
-    setIsCheckingPasteTools(true);
-    try {
-      if (window.electronAPI?.checkPasteTools) {
-        const result = await window.electronAPI.checkPasteTools();
-        setPasteToolsInfo(result);
+  const requestAccessibilityPermission = useCallback(async () => {
+    const next = await api?.permissionsRequest?.("accessibility");
+    if (next) setState(next);
+  }, [api]);
 
-        // On Windows and Linux with tools available, auto-grant accessibility
-        if (result.platform === "win32") {
-          setAccessibilityPermissionGranted(true);
-        } else if (result.platform === "linux" && result.available) {
-          setAccessibilityPermissionGranted(true);
-        }
-        return result;
-      }
-      return null;
-    } catch (error) {
-      console.error("Failed to check paste tools:", error);
-      return null;
-    } finally {
-      setIsCheckingPasteTools(false);
-    }
-  }, [setAccessibilityPermissionGranted]);
-
-  // Check paste tools on mount
-  useEffect(() => {
-    checkPasteToolsAvailability();
-  }, [checkPasteToolsAvailability]);
-
-  // On macOS, re-validate accessibility permission on mount to override stale
-  // localStorage values (e.g. after app update changes the code signature).
-  useEffect(() => {
-    if (getPlatform() !== "darwin") return;
-    window.electronAPI?.checkAccessibilityPermission?.().then((granted) => {
-      if (!granted) {
-        setAccessibilityPermissionGranted(false);
-      }
-    });
-  }, [setAccessibilityPermissionGranted]);
-
-  const testAccessibilityPermission = useCallback(async () => {
-    const platform = getPlatform();
-
-    // On macOS, actually test the accessibility permission
-    if (platform === "darwin") {
-      try {
-        if (!(await window.electronAPI.checkAccessibilityPermission())) throw new Error("Accessibility not granted");
-        setAccessibilityPermissionGranted(true);
-      } catch (err) {
-        console.error("Accessibility permission test failed:", err);
-        if (showAlertDialog) {
-          showAlertDialog({
-            title: t("hooks.permissions.titles.accessibilityNeeded"),
-            description: t("hooks.permissions.descriptions.accessibilityNeeded"),
-          });
-        } else {
-          alert(t("hooks.permissions.alerts.accessibilityNeeded"));
-        }
-      }
-      return;
-    }
-
-    // On Windows, PowerShell SendKeys is always available
-    if (platform === "win32") {
-      setAccessibilityPermissionGranted(true);
-      if (showAlertDialog) {
-        showAlertDialog({
-          title: t("hooks.permissions.titles.readyToGo"),
-          description: t("hooks.permissions.descriptions.windowsReady"),
-        });
-      }
-      return;
-    }
-
-    // On Linux, check if paste tools are available
-    if (platform === "linux") {
-      const result = await checkPasteToolsAvailability();
-
-      if (result?.available) {
-        setAccessibilityPermissionGranted(true);
-        if (showAlertDialog) {
-          const method = result.method || t("hooks.permissions.labels.defaultPasteTool");
-          const methodLabel =
-            result.isWayland && method === "xdotool"
-              ? t("hooks.permissions.labels.xdotoolXwayland")
-              : method;
-          showAlertDialog({
-            title: t("hooks.permissions.titles.readyToGo"),
-            description: t("hooks.permissions.descriptions.linuxReadyWithMethod", {
-              method: methodLabel,
-            }),
-          });
-        }
-      } else {
-        // Don't block, but inform the user
-        const isWayland = result?.isWayland;
-        const xwaylandAvailable = result?.xwaylandAvailable;
-        const recommendedTool = result?.recommendedInstall;
-        const installCmd =
-          recommendedTool === "wtype"
-            ? "sudo dnf install wtype  # Fedora\nsudo apt install wtype  # Debian/Ubuntu"
-            : "sudo apt install xdotool  # Debian/Ubuntu/Mint\nsudo dnf install xdotool  # Fedora";
-
-        if (showAlertDialog) {
-          if (isWayland && !xwaylandAvailable && !recommendedTool) {
-            showAlertDialog({
-              title: t("hooks.permissions.titles.waylandClipboardMode"),
-              description: t("hooks.permissions.descriptions.waylandClipboardMode"),
-            });
-          } else {
-            const waylandNote = isWayland
-              ? recommendedTool === "wtype"
-                ? t("hooks.permissions.notes.waylandWtype")
-                : t("hooks.permissions.notes.waylandXwaylandOnly")
-              : "";
-            showAlertDialog({
-              title: t("hooks.permissions.titles.optionalPasteTool"),
-              description: t("hooks.permissions.descriptions.optionalPasteTool", {
-                tool: recommendedTool || t("hooks.permissions.labels.defaultPasteTool"),
-                installCmd,
-                waylandNote,
-              }),
-            });
-          }
-        }
-        // Still allow proceeding - this is optional
-        setAccessibilityPermissionGranted(true);
-      }
-    }
-  }, [showAlertDialog, checkPasteToolsAvailability, setAccessibilityPermissionGranted, t]);
+  const open = useCallback(
+    (kind: "microphone" | "accessibility" | "sound") => async () => {
+      await api?.permissionsOpenSettings?.(kind);
+    },
+    [api]
+  );
 
   return {
-    micPermissionGranted,
-    accessibilityPermissionGranted,
+    state,
+    micPermissionGranted: state.microphone === "granted",
+    accessibilityPermissionGranted: state.accessibility === "granted",
     micPermissionError,
-    pasteToolsInfo,
-    isCheckingPasteTools,
     requestMicPermission,
-    testAccessibilityPermission,
-    checkPasteToolsAvailability,
-    openMicPrivacySettings,
-    openSoundInputSettings,
-    openAccessibilitySettings,
-    setMicPermissionGranted,
-    setAccessibilityPermissionGranted,
+    requestAccessibilityPermission,
+    testAccessibilityPermission: requestAccessibilityPermission,
+    openMicPrivacySettings: open("microphone"),
+    openSoundInputSettings: open("sound"),
+    openAccessibilitySettings: open("accessibility"),
+    refresh,
   };
 };

@@ -4,6 +4,7 @@
  */
 
 import { getPlatform, type Platform } from "./platform";
+import hotkeyDefaults from "../config/hotkeyDefaults.json";
 
 export function isGlobeLikeHotkey(hotkey: string): boolean {
   return hotkey === "GLOBE" || hotkey === "Fn";
@@ -148,13 +149,14 @@ export function isCompoundHotkey(hotkey: string): boolean {
 }
 
 /**
- * Gets the default hotkey for the current platform.
- * - macOS: GLOBE key (Fn key on modern Macs)
- * - Windows/Linux: Control+Super (Ctrl+Win / Ctrl+Super)
+ * Gets the default hotkey for the current platform: the Globe/fn key on macOS.
+ * Read from the same file as the main process's default (hotkeyManager.js),
+ * so the two can't disagree again. The renderer used to say Control+Space,
+ * which macOS uses to switch input sources (SS3 bug 3).
  */
 export function getDefaultHotkey(): string {
   const platform = getPlatform();
-  return platform === "darwin" ? "Control+Space" : "Control+Super";
+  return platform === "darwin" ? hotkeyDefaults.darwin : hotkeyDefaults.other;
 }
 
 /**
