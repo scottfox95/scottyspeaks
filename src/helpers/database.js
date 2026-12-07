@@ -295,7 +295,8 @@ class DatabaseManager {
           autoPunctuation: true,
           formality: "formal",
           greeting: "Hi,",
-          signoff: "Best,\nScott",
+          // No seeded sign-off: it used to be Scott's own name on every
+          // install. People add theirs in Style.
           instructions:
             "Format as an email: greeting line, short paragraphs separated by blank lines, sign-off on its own line if one was spoken.",
         }), 0);

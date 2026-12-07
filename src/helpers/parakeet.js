@@ -26,6 +26,18 @@ function getParakeetModelConfig(modelName) {
   };
 }
 
+function directorySize(dir) {
+  let total = 0;
+  try {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, entry.name);
+      if (entry.isDirectory()) total += directorySize(p);
+      else if (entry.isFile()) total += fs.statSync(p).size;
+    }
+  } catch {}
+  return total;
+}
+
 function getValidModelNames() {
   return Object.keys(modelRegistryData.parakeetModels);
 }
@@ -288,6 +300,18 @@ class ParakeetManager {
       return { model: modelName, downloaded: true, path: modelPath, success: true };
     }
 
+    // CoreML (Apple Silicon) fetches its own 470 MB model when it starts.
+    // Never fall through to the 680 MB ONNX archive here (SS3 bug 4).
+    if (this.serverManager.isCoreml?.()) {
+      this.serverManager.provisionCoreml(modelName);
+      await this.serverManager._coremlProvisioning;
+      const downloaded = this.serverManager.coremlServer.isModelDownloaded();
+      if (!downloaded) {
+        throw new Error(this.serverManager._coremlLastError || "Speech model download didn't complete");
+      }
+      return { model: modelName, downloaded: true, engine: "coreml", success: true };
+    }
+
     const spaceCheck = await checkDiskSpace(modelsDir, modelConfig.size * 2.5);
     if (!spaceCheck.ok) {
       throw new Error(
@@ -505,7 +529,26 @@ class ParakeetManager {
   async checkModelStatus(modelName) {
     const modelPath = this.getModelPath(modelName);
 
-    if (this.serverManager.isModelDownloaded(modelName)) {
+    // On Apple Silicon the CoreML model is the one dictation uses. The ONNX
+    // encoder below doesn't exist in that case, so reading it reported "not
+    // downloaded" and invited an extra 680 MB ONNX download (SS3 bug 4).
+    if (this.serverManager.isCoreml?.()) {
+      const coreml = this.serverManager.coremlServer;
+      if (!coreml?.isModelDownloaded?.()) return { model: modelName, downloaded: false, success: true };
+      const dir = coreml.getModelDir?.() || null;
+      const bytes = dir ? directorySize(dir) : 0;
+      return {
+        model: modelName,
+        downloaded: true,
+        engine: "coreml",
+        path: dir,
+        size_bytes: bytes,
+        size_mb: Math.round(bytes / (1024 * 1024)),
+        success: true,
+      };
+    }
+
+    if (this.serverManager.isOnnxModelDownloaded?.(modelName) ?? this.serverManager.isModelDownloaded(modelName)) {
       try {
         const encoderPath = path.join(modelPath, "encoder.int8.onnx");
         const stats = fs.statSync(encoderPath);

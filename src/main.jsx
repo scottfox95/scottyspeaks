@@ -43,22 +43,30 @@ function AppRouter() {
     }
   }, [isControlPanel]);
 
+  // Onboarding progress lives in the main process (appMode.js) so it survives
+  // a quit mid-setup and the main process can read it at boot. The floating
+  // overlay stays hidden until onboarding's "Try it" screen.
   useEffect(() => {
-    const onboardingCompleted = localStorage.getItem("onboardingCompleted") === "true";
-
-    if (isControlPanel && !onboardingCompleted) {
-      setShowOnboarding(true);
-    }
-
-    if (isDictationPanel && !onboardingCompleted) {
-      const rawStep = parseInt(localStorage.getItem("onboardingCurrentStep") || "0");
-      const currentStep = Math.max(0, Math.min(rawStep, 5));
-      if (currentStep < 4) {
-        window.electronAPI?.hideWindow?.();
+    let alive = true;
+    (async () => {
+      let mode = null;
+      try {
+        mode = await window.electronAPI?.appModeGet?.();
+      } catch {}
+      if (!alive) return;
+      const completed = mode
+        ? mode.onboarding.completed
+        : localStorage.getItem("onboardingCompleted") === "true";
+      if (isControlPanel && !completed) setShowOnboarding(true);
+      if (isDictationPanel && !completed) {
+        const step = mode?.onboarding.step || "welcome";
+        if (step !== "try" && step !== "done") window.electronAPI?.hideWindow?.();
       }
-    }
-
-    setIsLoading(false);
+      setIsLoading(false);
+    })();
+    return () => {
+      alive = false;
+    };
   }, [isControlPanel, isDictationPanel]);
 
   const handleOnboardingComplete = () => {
@@ -104,7 +112,7 @@ function LoadingFallback({ message }) {
   return (
     <div className="min-h-screen bg-background flex items-center justify-center">
       <div className="flex flex-col items-center gap-4 animate-[scale-in_300ms_ease-out]">
-        <div className="text-2xl font-bold text-primary">SS2</div>
+        <div className="text-2xl font-bold text-primary">ScottySpeaks</div>
         <div className="w-7 h-7 rounded-full border-[2.5px] border-transparent border-t-primary animate-[spinner-rotate_0.8s_cubic-bezier(0.4,0,0.2,1)_infinite] motion-reduce:animate-none motion-reduce:border-t-muted-foreground motion-reduce:opacity-50" />
         {fallbackMessage && (
           <p className="text-[13px] font-medium text-muted-foreground dark:text-foreground/60 tracking-[-0.01em]">

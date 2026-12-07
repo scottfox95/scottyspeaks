@@ -107,7 +107,7 @@ export default function PedalSettings() {
                 ? t("settings.pedal.blockedDetail", {
                     app: status.blockingApp || "Another app",
                     defaultValue:
-                      "{{app}} has an exclusive lock on the pedal. Quit it and SS2 will pick the pedal up automatically — SS2 talks to the pedal directly and doesn't need that app.",
+                      "{{app}} has an exclusive lock on the pedal. Quit it and ScottySpeaks will pick the pedal up automatically — ScottySpeaks talks to the pedal directly and doesn't need that app.",
                   })
                 : t("settings.pedal.plugIn", {
                     defaultValue: "Plug in an Elgato Stream Deck Pedal to configure it here.",

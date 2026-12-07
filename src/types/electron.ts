@@ -147,6 +147,11 @@ export interface UpdateStatusResult {
   updateAvailable: boolean;
   updateDownloaded: boolean;
   isDevelopment: boolean;
+  /** False until the build pins a Developer ID Team ID; updates stay off. */
+  updatesConfigured?: boolean;
+  lastError?: string | null;
+  refusal?: { code: string; message: string } | null;
+  justUpdatedFrom?: string | null;
 }
 
 export interface UpdateInfoResult {
@@ -217,6 +222,49 @@ export interface ParakeetTranscriptionResult {
   text?: string;
   message?: string;
   error?: string;
+}
+
+export type PermissionState = "not-asked" | "denied" | "granted" | "restricted" | "needs-restart";
+
+export interface PermissionStates {
+  microphone: PermissionState;
+  accessibility: PermissionState;
+  screen: PermissionState;
+}
+
+export type OnboardingStepId = "welcome" | "microphone" | "accessibility" | "try" | "done";
+
+export interface AppModeState {
+  advanced: boolean;
+  onboarding: { completed: boolean; step: OnboardingStepId; accessibilitySkipped: boolean };
+  importedFromSS2At: string | null;
+}
+
+export interface MacCheck {
+  supported: boolean;
+  problems: Array<"not-mac" | "intel" | "old-macos" | "low-disk">;
+  polish: "on" | "off-memory" | "off-disk";
+  arch: string;
+  macOS: number | null;
+  memoryGB: number;
+  freeDiskGB: number | null;
+  speechModelMB: number;
+}
+
+export interface SpeechModelStatus {
+  state: "idle" | "downloading" | "preparing" | "ready" | "error";
+  percent: number;
+  bytes?: number;
+  totalBytes?: number;
+  secondsLeft?: number | null;
+  error?: string;
+}
+
+export interface DictationOutcomeReport {
+  kind: "pasted" | "clipboard" | "manual" | "failed" | "cancelled";
+  app?: string | null;
+  rawText?: string;
+  finalText?: string;
 }
 
 export interface PasteToolsResult {
@@ -418,6 +466,35 @@ declare global {
         reasoningProvider: string;
         reasoningModel?: string;
       }) => Promise<void>;
+
+      // SS3 permission service, app mode and onboarding
+      permissionsGet?: () => Promise<PermissionStates>;
+      permissionsRefresh?: () => Promise<PermissionStates>;
+      permissionsRequest?: (kind: "microphone" | "accessibility") => Promise<PermissionStates>;
+      permissionsOpenSettings?: (
+        kind: "microphone" | "accessibility" | "screen" | "sound"
+      ) => Promise<boolean>;
+      permissionsPoll?: (enabled: boolean) => Promise<boolean>;
+      permissionsGuide?: (show: boolean) => Promise<void>;
+      onPermissionsChanged?: (callback: (state: PermissionStates) => void) => () => void;
+      appModeGet?: () => Promise<AppModeState>;
+      appModeSetAdvanced?: (enabled: boolean) => Promise<AppModeState>;
+      appModeOnboardingStep?: (
+        step: OnboardingStepId,
+        extra?: { accessibilitySkipped?: boolean }
+      ) => Promise<AppModeState>;
+      appModeCompleteOnboarding?: () => Promise<AppModeState>;
+      onAppModeChanged?: (callback: (state: AppModeState) => void) => () => void;
+      macCheck?: () => Promise<MacCheck>;
+      speechModelStart?: () => Promise<SpeechModelStatus>;
+      speechModelStatus?: () => Promise<SpeechModelStatus>;
+      loginItemGet?: () => Promise<boolean>;
+      loginItemSet?: (enabled: boolean) => Promise<boolean>;
+      showOverlay?: () => Promise<void>;
+      reportDictationOutcome?: (payload: DictationOutcomeReport) => void;
+      onDictationOutcome?: (callback: (payload: DictationOutcomeReport) => void) => () => void;
+      copyDiagnostics?: () => Promise<string>;
+      onNavigateToSettings?: (callback: (section: string) => void) => () => void;
 
       // Clipboard operations
       checkAccessibilityPermission: () => Promise<boolean>;

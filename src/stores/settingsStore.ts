@@ -478,6 +478,16 @@ export async function initializeSettings(): Promise<void> {
   const POLISH_MODEL = DEFAULT_POLISH_MODEL;
   const POLISH_PROVIDER = DEFAULT_POLISH_PROVIDER;
   try {
+    // A brand-new install has no polish model yet. Polish stays off until the
+    // background download finishes and turns it on (useBackgroundPolish), so
+    // the first dictations don't each try a model that isn't there.
+    const freshInstall =
+      localStorage.getItem("polishEngineMigrated") === null &&
+      localStorage.getItem("onboardingCompleted") === null;
+    if (freshInstall) {
+      localStorage.setItem("polishEngineMigrated", "2");
+      state.setUseReasoningModel(false);
+    }
     if (localStorage.getItem("polishEngineMigrated") !== "2") {
       const previouslyMigrated = localStorage.getItem("polishEngineMigrated") === "1";
       localStorage.setItem("polishEngineMigrated", "2");

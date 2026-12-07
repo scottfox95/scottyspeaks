@@ -122,7 +122,7 @@ test("on clipboard explains the reason and waits for Got it", () => {
     state: "clipboard",
     outcome: { kind: "clipboard", app: "Slack", reason: "a password field is active" },
   });
-  assert.match(text(html), /It's on your clipboard\. SS2 couldn't paste into Slack \(a password field is active\)\. Press ⌘V/);
+  assert.match(text(html), /It's on your clipboard\. ScottySpeaks couldn't paste into Slack \(a password field is active\)\. Press ⌘V/);
   assert.match(text(html), /Got it/);
   assert.match(html, /is-amber/);
 });

@@ -42,7 +42,7 @@ export default function DiagnosticsPanel() {
 
   const asText = (d: Diagnostics) =>
     [
-      `SS2 diagnostics`,
+      `ScottySpeaks performance diagnostics`,
       `Chip: ${d.chip} (${d.memoryGB} GB)`,
       `Low Power Mode: ${d.lowPowerMode ? "ON" : "off"} | Battery: ${d.onBattery ? "yes" : "no (AC)"} | CPU limit: ${d.cpuSpeedLimit}%`,
       `Polish engine running: ${d.llamaRunning} (port ${d.llamaPort ?? "-"})`,

@@ -1,45 +1,59 @@
 /**
- * In-app updater for SS2.
+ * In-app updater for ScottySpeaks (SS3).
  *
- * `npm run publish` ships each build as a GitHub Release holding a single
- * `SS2-<version>.zip` (SS2.app inside). This updater mirrors what
- * SS2-Update.command does: read the latest release from the GitHub API,
- * compare versions, download the zip, unpack it with ditto, verify the
- * signature, and swap the running app bundle in place after quitting.
+ * Each release on GitHub carries a ScottySpeaks-<version>.zip (the .app) and
+ * a small latest.json feed:
+ *   { "version": "1.0.1", "url": ".../ScottySpeaks-1.0.1.zip",
+ *     "sha256": "<64 hex>", "notes": "plain text" }
+ * The feed is fetched from releases/latest/download/latest.json: a plain
+ * download, not the GitHub API, so a shared office IP never hits the API's
+ * 60-requests-an-hour limit.
  *
- * electron-updater/Squirrel.Mac is deliberately not used: it needs a
- * latest-*-mac.yml manifest the publish script doesn't produce, and it
- * validates update signatures in a way that's unproven with the local
- * self-signed identity.
+ * Copy-then-swap, as before, but every check fails closed:
+ *   1. the feed must parse, point at this repo's release downloads, and name
+ *      a newer version;
+ *   2. the zip's SHA-256 must match the feed;
+ *   3. the unpacked app must have the expected version and bundle id;
+ *   4. codesign must verify it, and it must satisfy the pinned requirement:
+ *      Apple-anchored Developer ID, this bundle id, and this Team ID;
+ *   5. spctl must accept it (notarized);
+ *   6. the running app must satisfy the same requirement, so a dev or
+ *      self-signed build never replaces itself.
+ * If any check can't run (codesign or spctl fails to execute, no Team ID is
+ * configured), the update is refused (SS3 bug 5: the old updater skipped the
+ * identity check when it couldn't read the requirement).
  *
- * Automatic: checks shortly after launch and every few hours, downloads a
- * newer release in the background, and installs it when SS2 next quits
- * (or right away from Settings). The first launch of a new version shows
- * "Updated to x.y.z". The download must be signed by the same identity as
- * the running app (its designated requirement pins the certificate), so a
- * zip signed by anyone else is rejected. Set SS2_AUTO_UPDATE=0 to turn the
- * automatic part off; manual checks keep working.
+ * The swap runs from a detached script after the app quits. It asks for an
+ * admin password through the standard macOS prompt when the app's folder
+ * isn't writable, relaunches, and waits for the new version to confirm it
+ * started; otherwise it puts the old app back. The result is written to
+ * userData and shown on the next launch, never only to a log.
  *
- * The public method names and renderer events (update-available,
- * update-download-progress, update-downloaded, update-error, …) are kept
- * so useUpdater.ts and the Settings UI work unchanged.
+ * Never interrupts a recording. Set SS2_AUTO_UPDATE=0 to turn the automatic
+ * background download off; manual checks keep working.
  */
+const crypto = require("crypto");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { execFile, spawn } = require("child_process");
 const { promisify } = require("util");
 
+const identity = require("./config/releaseIdentity.json");
+
 const execFileAsync = promisify(execFile);
 
-const REPO = "scottfox95/scottyspeaks";
-const LATEST_RELEASE_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
-const ZIP_ASSET_PATTERN = /^SS2-.*\.zip$/i;
 const STARTUP_CHECK_DELAY_MS = 15000;
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const CONFIRM_TIMEOUT_S = 90;
+const TEAM_ID_PATTERN = /^[A-Z0-9]{10}$/;
+const BUNDLE_ID_PATTERN = /^[A-Za-z0-9.-]+$/;
 
-// `codesign -d -r-` prints "designated => <requirement>" (on stdout or stderr
-// depending on the macOS version).
+function feedUrl(repo = identity.repo) {
+  return `https://github.com/${repo}/releases/latest/download/${identity.feedAsset}`;
+}
+
+// `codesign -d -r-` prints "designated => <requirement>".
 function parseDesignatedRequirement(output) {
   const match = String(output || "").match(/designated => (.+)/);
   return match ? match[1].trim() : null;
@@ -67,8 +81,180 @@ function shellQuote(s) {
   return `'${String(s).replace(/'/g, `'\\''`)}'`;
 }
 
+/**
+ * The code requirement every update (and the running app) must satisfy.
+ * Throws when no valid Team ID is configured: without one there is nothing
+ * to pin, so updates are off rather than unchecked.
+ */
+function pinnedRequirement({ bundleId = identity.bundleId, teamId = identity.teamId } = {}) {
+  if (!TEAM_ID_PATTERN.test(String(teamId || ""))) {
+    throw new UpdateRefused(
+      "needs-developer-id",
+      "Updates are off in this build: no Apple Developer ID Team ID is configured (src/config/releaseIdentity.json)."
+    );
+  }
+  if (!BUNDLE_ID_PATTERN.test(String(bundleId || ""))) {
+    throw new UpdateRefused("bad-identity", `Invalid bundle id in release identity: ${bundleId}`);
+  }
+  return (
+    `anchor apple generic and identifier "${bundleId}" and ` +
+    `certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and ` +
+    `certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and ` +
+    `certificate leaf[subject.OU] = "${teamId}"`
+  );
+}
+
+class UpdateRefused extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+}
+
+/**
+ * Validates latest.json. Returns { version, url, sha256, notes } or throws.
+ * Notes are plain text (SS3 bug 6: HTML notes were rendered raw); anything
+ * that isn't a string is dropped and length is capped.
+ */
+function parseFeed(data, { repo = identity.repo, zipPrefix = identity.zipPrefix } = {}) {
+  if (!data || typeof data !== "object") throw new Error("Update feed is not a JSON object");
+  const version = String(data.version || "").replace(/^v/i, "");
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`Update feed has a bad version: ${data.version}`);
+  const url = String(data.url || "");
+  const prefix = `https://github.com/${repo}/releases/download/`;
+  if (!url.startsWith(prefix)) throw new Error("Update feed points outside this app's releases");
+  const fileName = decodeURIComponent(url.slice(url.lastIndexOf("/") + 1));
+  if (!fileName.startsWith(`${zipPrefix}-`) || !fileName.endsWith(".zip"))
+    throw new Error(`Update feed names an unexpected file: ${fileName}`);
+  const sha256 = String(data.sha256 || "").toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Error("Update feed has no valid SHA-256");
+  const notes = typeof data.notes === "string" ? data.notes.slice(0, 4000) : "";
+  const size = Number.isFinite(data.size) && data.size > 0 ? data.size : 0;
+  return { version, url, sha256, notes, size, fileName };
+}
+
+async function sha256File(file) {
+  const hash = crypto.createHash("sha256");
+  await new Promise((resolve, reject) => {
+    fs.createReadStream(file).on("data", (c) => hash.update(c)).on("end", resolve).on("error", reject);
+  });
+  return hash.digest("hex");
+}
+
+/**
+ * The detached installer. Pure string builder so it can be tested.
+ * Exit statuses go to resultPath as JSON lines the next launch reads.
+ */
+function buildSwapScript({ pid, target, staged, stagingDir, resultPath, confirmPath, version, relaunch, logPath }) {
+  const q = shellQuote;
+  return `#!/bin/bash
+exec >>${q(logPath)} 2>&1
+echo "=== $(date) installing ${version} ==="
+PID=${Number(pid)}
+TARGET=${q(target)}
+STAGED=${q(staged)}
+RESULT=${q(resultPath)}
+CONFIRM=${q(confirmPath)}
+VERSION=${q(version)}
+result() { printf '{"version":"%s","status":"%s","detail":"%s","at":"%s"}\\n' "$VERSION" "$1" "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$RESULT"; }
+
+for i in $(seq 1 120); do kill -0 "$PID" 2>/dev/null || break; sleep 0.5; done
+if kill -0 "$PID" 2>/dev/null; then result failed "app-still-running"; exit 1; fi
+
+SWAP=$(mktemp -t scottyspeaks-swap)
+cat > "$SWAP" <<'SWAPEOF'
+#!/bin/bash
+set -u
+TARGET="$1"; STAGED="$2"; NEW="$TARGET.new-update"; OLD="$TARGET.old-update"
+rm -rf "$NEW" "$OLD"
+/usr/bin/ditto "$STAGED" "$NEW" || { rm -rf "$NEW"; exit 10; }
+/usr/bin/codesign --verify --strict "$NEW" || { rm -rf "$NEW"; exit 11; }
+mv "$TARGET" "$OLD" || { rm -rf "$NEW"; exit 12; }
+if ! mv "$NEW" "$TARGET"; then mv "$OLD" "$TARGET"; rm -rf "$NEW"; exit 13; fi
+exit 0
+SWAPEOF
+chmod 700 "$SWAP"
+
+# Restore and cleanup need the same rights the swap had.
+RESTORE=$(mktemp -t scottyspeaks-restore)
+cat > "$RESTORE" <<'RESTOREEOF'
+#!/bin/bash
+set -u
+TARGET="$1"; OLD="$TARGET.old-update"; FAILED="$TARGET.failed-update"
+rm -rf "$FAILED"
+mv "$TARGET" "$FAILED" || exit 20
+if ! mv "$OLD" "$TARGET"; then mv "$FAILED" "$TARGET"; exit 21; fi
+rm -rf "$FAILED"
+exit 0
+RESTOREEOF
+CLEANUP=$(mktemp -t scottyspeaks-cleanup)
+printf '#!/bin/bash\\nrm -rf "$1.old-update"\\n' > "$CLEANUP"
+chmod 700 "$RESTORE" "$CLEANUP"
+
+PARENT=$(dirname "$TARGET")
+ELEVATED=0
+if [ ! -w "$PARENT" ] || [ ! -w "$TARGET" ]; then ELEVATED=1; fi
+# run_step <script> <args...>: as this user, or through the standard macOS
+# administrator prompt when the app folder isn't writable by this user.
+run_step() {
+  if [ "$ELEVATED" = "0" ]; then
+    /bin/bash "$@"
+  else
+    /usr/bin/osascript - "$@" <<'ASEOF'
+on run argv
+  set cmd to "/bin/bash"
+  repeat with a in argv
+    set cmd to cmd & " " & quoted form of (a as text)
+  end repeat
+  do shell script cmd with administrator privileges
+end run
+ASEOF
+  fi
+}
+run_step "$SWAP" "$TARGET" "$STAGED"; CODE=$?
+rm -f "$SWAP"
+OLD="$TARGET.old-update"
+
+if [ "$CODE" != "0" ]; then
+  echo "swap failed ($CODE)"
+  result failed "swap-$CODE"
+  rm -f "$RESTORE" "$CLEANUP"
+  ${relaunch ? 'open "$TARGET"' : ":"}
+  exit 1
+fi
+/usr/bin/xattr -dr com.apple.quarantine "$TARGET" 2>/dev/null || true
+rm -rf ${q(stagingDir || "")}
+rm -f "$CONFIRM"
+${
+  relaunch
+    ? `open "$TARGET"
+for i in $(seq 1 ${CONFIRM_TIMEOUT_S * 2}); do [ -f "$CONFIRM" ] && break; sleep 0.5; done
+if [ -f "$CONFIRM" ]; then
+  run_step "$CLEANUP" "$TARGET" || true
+  result ok ""
+else
+  echo "new version did not confirm; restoring the previous app"
+  pkill -f "$TARGET/Contents/MacOS/" 2>/dev/null; sleep 1
+  if run_step "$RESTORE" "$TARGET"; then
+    result restored "not-confirmed"
+  else
+    result failed "restore-failed"
+  fi
+  open "$TARGET"
+fi`
+    : `run_step "$CLEANUP" "$TARGET" || true
+result installed ""`
+}
+rm -f "$RESTORE" "$CLEANUP"
+rm -f "$0"
+`;
+}
+
 class UpdateManager {
-  constructor() {
+  constructor({ exec = execFileAsync, fetchImpl = (...a) => fetch(...a), identityConfig = identity } = {}) {
+    this.exec = exec;
+    this.fetch = fetchImpl;
+    this.identity = identityConfig;
     this.mainWindow = null;
     this.controlPanelWindow = null;
     this.updateAvailable = false;
@@ -77,11 +263,12 @@ class UpdateManager {
     this.isInstalling = false;
     this.isDownloading = false;
     this.isStartupCheck = false;
-
-    this.release = null; // { version, asset: { name, url, size } }
-    this.stagedAppPath = null; // unpacked, verified SS2.app ready to swap in
+    this.release = null; // parsed feed
+    this.stagedAppPath = null;
     this.stagingDir = null;
     this.quitHookInstalled = false;
+    this.onStateChange = null; // tray: ({version} | {error} | null)
+    this.lastError = null;
   }
 
   get isDev() {
@@ -101,13 +288,21 @@ class UpdateManager {
     }
   }
 
-  reportError(err) {
+  emitState() {
+    const state = this.lastError
+      ? { error: this.lastError }
+      : this.updateDownloaded && this.release
+        ? { version: this.release.version }
+        : null;
+    try {
+      this.onStateChange?.(state);
+    } catch {}
+  }
+
+  reportError(err, { visible = !this.isStartupCheck } = {}) {
     console.error("❌ Updater error:", err);
-    // Errors don't survive structured clone well; send the message.
     const message = err?.message || String(err);
-    if (!this.isStartupCheck) {
-      this.notifyRenderers("update-error", message);
-    }
+    if (visible) this.notifyRenderers("update-error", message);
   }
 
   /** Path of the running .app bundle, or null when not running from one. */
@@ -116,27 +311,19 @@ class UpdateManager {
     return bundle.endsWith(".app") ? bundle : null;
   }
 
+  userDataFile(name) {
+    const { app } = require("electron");
+    return path.join(app.getPath("userData"), name);
+  }
+
   async fetchLatestRelease() {
-    const res = await fetch(LATEST_RELEASE_URL, {
-      headers: {
-        Accept: "application/vnd.github+json",
-        "User-Agent": "SS2-Updater",
-      },
+    const res = await this.fetch(feedUrl(this.identity.repo), {
+      headers: { "User-Agent": "ScottySpeaks-Updater", Accept: "application/json" },
+      redirect: "follow",
     });
-    if (!res.ok) {
-      throw new Error(`GitHub releases request failed (HTTP ${res.status})`);
-    }
-    const data = await res.json();
-    const version = String(data.tag_name || "").replace(/^v/i, "");
-    const asset = (data.assets || []).find((a) => ZIP_ASSET_PATTERN.test(a.name));
-    if (!version) throw new Error("Latest release has no version tag");
-    if (!asset) throw new Error(`Release ${data.tag_name} has no SS2 zip attached`);
-    return {
-      version,
-      releaseDate: data.published_at,
-      releaseNotes: data.body || null,
-      asset: { name: asset.name, url: asset.browser_download_url, size: asset.size },
-    };
+    if (res.status === 404) throw new Error("No release with an update feed has been published yet");
+    if (!res.ok) throw new Error(`Update feed request failed (HTTP ${res.status})`);
+    return parseFeed(await res.json(), this.identity);
   }
 
   async checkForUpdates() {
@@ -149,38 +336,29 @@ class UpdateManager {
 
     const { app } = require("electron");
     this.notifyRenderers("checking-for-update");
-    console.log("🔍 Checking for updates...");
 
     try {
       const release = await this.fetchLatestRelease();
       const current = app.getVersion();
 
       if (!isNewer(release.version, current)) {
-        console.log(`✅ Already on latest version (${current}; latest ${release.version})`);
         this.updateAvailable = false;
         this.lastUpdateInfo = null;
         this.notifyRenderers("update-not-available", { version: release.version });
         return { updateAvailable: false, message: "You are running the latest version" };
       }
 
-      // A newer release than the one already staged invalidates the staged copy.
-      if (this.release && this.release.version !== release.version) {
-        this.discardStaged();
-      }
+      if (this.release && this.release.version !== release.version) this.discardStaged();
 
       this.release = release;
       this.updateAvailable = true;
       this.lastUpdateInfo = {
         version: release.version,
-        releaseDate: release.releaseDate,
-        releaseNotes: release.releaseNotes,
-        files: [{ url: release.asset.url, size: release.asset.size }],
+        releaseNotes: release.notes,
+        files: [{ url: release.url, size: release.size }],
       };
-      console.log(`📋 Update available: ${current} → ${release.version}`);
       this.notifyRenderers("update-available", this.lastUpdateInfo);
-      if (this.updateDownloaded) {
-        this.notifyRenderers("update-downloaded", this.lastUpdateInfo);
-      }
+      if (this.updateDownloaded) this.notifyRenderers("update-downloaded", this.lastUpdateInfo);
       return { updateAvailable: true, ...this.lastUpdateInfo };
     } catch (error) {
       this.reportError(error);
@@ -192,9 +370,7 @@ class UpdateManager {
     if (this.isDev) {
       return { success: false, message: "Update downloads are disabled in development mode" };
     }
-    if (this.isDownloading) {
-      return { success: true, message: "Download already in progress" };
-    }
+    if (this.isDownloading) return { success: true, message: "Download already in progress" };
     if (this.updateDownloaded) {
       return { success: true, message: "Update already downloaded. Ready to install." };
     }
@@ -204,8 +380,6 @@ class UpdateManager {
     }
 
     this.isDownloading = true;
-    // Run in the background; progress/completion/errors arrive as events,
-    // matching how the renderer already handles electron-updater.
     this.performDownload().catch((err) => {
       this.isDownloading = false;
       this.discardStaged();
@@ -215,18 +389,17 @@ class UpdateManager {
   }
 
   async performDownload() {
-    const { version, asset } = this.release;
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), `ss2-update-${version}-`));
+    const { version, url, sha256, fileName, size } = this.release;
+    // Refuse before downloading anything if this build can't verify updates.
+    const requirement = pinnedRequirement(this.identity);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), `scottyspeaks-update-${version}-`));
     this.stagingDir = dir;
-    const zipPath = path.join(dir, asset.name);
+    const zipPath = path.join(dir, fileName);
 
-    console.log(`📥 Downloading ${asset.name}...`);
-    const res = await fetch(asset.url, { headers: { "User-Agent": "SS2-Updater" } });
-    if (!res.ok || !res.body) {
-      throw new Error(`Download failed (HTTP ${res.status})`);
-    }
+    const res = await this.fetch(url, { headers: { "User-Agent": "ScottySpeaks-Updater" }, redirect: "follow" });
+    if (!res.ok || !res.body) throw new Error(`Download failed (HTTP ${res.status})`);
 
-    const total = Number(res.headers.get("content-length")) || asset.size || 0;
+    const total = Number(res.headers.get("content-length")) || size || 0;
     let transferred = 0;
     let lastSent = 0;
     const out = fs.createWriteStream(zipPath);
@@ -236,9 +409,7 @@ class UpdateManager {
         const { done, value } = await reader.read();
         if (done) break;
         transferred += value.length;
-        if (!out.write(Buffer.from(value))) {
-          await new Promise((r) => out.once("drain", r));
-        }
+        if (!out.write(Buffer.from(value))) await new Promise((r) => out.once("drain", r));
         const now = Date.now();
         if (now - lastSent > 250) {
           lastSent = now;
@@ -252,28 +423,28 @@ class UpdateManager {
     } finally {
       await new Promise((r) => out.end(r));
     }
-    if (total && transferred !== total) {
-      throw new Error(`Download incomplete (${transferred} of ${total} bytes)`);
-    }
 
-    console.log("📦 Unpacking update...");
+    const actual = await sha256File(zipPath);
+    if (actual !== sha256) throw new Error("Downloaded update doesn't match the published checksum");
+
     const extractDir = path.join(dir, "extract");
     fs.mkdirSync(extractDir);
-    await execFileAsync("/usr/bin/ditto", ["-x", "-k", zipPath, extractDir]);
+    await this.exec("/usr/bin/ditto", ["-x", "-k", zipPath, extractDir]);
     fs.rmSync(zipPath, { force: true });
 
     const appPath = this.findApp(extractDir);
-    if (!appPath) throw new Error("Update zip did not contain SS2.app");
+    if (!appPath) throw new Error("Update zip did not contain an app");
 
-    await this.verifyApp(appPath, version);
+    await this.verifyApp(appPath, version, requirement);
 
     this.stagedAppPath = appPath;
     this.isDownloading = false;
     this.updateDownloaded = true;
+    this.lastError = null;
     this.installQuitHook();
-    console.log(`✅ Update ${version} downloaded and verified`);
     this.notifyRenderers("update-download-progress", { percent: 100, transferred, total });
     this.notifyRenderers("update-downloaded", this.lastUpdateInfo);
+    this.emitState();
   }
 
   findApp(root, depth = 0) {
@@ -288,54 +459,56 @@ class UpdateManager {
     return null;
   }
 
-  async verifyApp(appPath, expectedVersion) {
+  async readPlist(appPath, key) {
     const plist = path.join(appPath, "Contents", "Info.plist");
-    const read = async (key) =>
-      (await execFileAsync("/usr/bin/defaults", ["read", plist, key])).stdout.trim();
+    return (await this.exec("/usr/bin/defaults", ["read", plist, key])).stdout.trim();
+  }
 
-    const newVersion = await read("CFBundleShortVersionString");
+  /**
+   * Every step either passes or throws; a step that can't run throws too.
+   * `running` is the installed bundle (null when not running from one, which
+   * also refuses: there is nothing to compare against).
+   */
+  async verifyApp(appPath, expectedVersion, requirement = pinnedRequirement(this.identity), running = this.getRunningBundlePath()) {
+    const newVersion = await this.readPlist(appPath, "CFBundleShortVersionString");
     if (newVersion !== expectedVersion) {
       throw new Error(`Downloaded app is v${newVersion}, expected v${expectedVersion}`);
     }
-
-    const running = this.getRunningBundlePath();
-    if (running) {
-      const runningId = (
-        await execFileAsync("/usr/bin/defaults", [
-          "read",
-          path.join(running, "Contents", "Info.plist"),
-          "CFBundleIdentifier",
-        ])
-      ).stdout.trim();
-      const newId = await read("CFBundleIdentifier");
-      if (runningId !== newId) {
-        throw new Error(`Downloaded app has bundle id ${newId}, expected ${runningId}`);
-      }
+    const newId = await this.readPlist(appPath, "CFBundleIdentifier");
+    if (newId !== this.identity.bundleId) {
+      throw new Error(`Downloaded app has bundle id ${newId}, expected ${this.identity.bundleId}`);
+    }
+    if (!running) throw new UpdateRefused("not-in-bundle", "Not running from an installed app; can't verify the update against it");
+    if (running.includes("/AppTranslocation/")) {
+      throw new UpdateRefused("translocated", "Move ScottySpeaks to the Applications folder, then update");
     }
 
-    await execFileAsync("/usr/bin/xattr", ["-dr", "com.apple.quarantine", appPath]).catch(() => {});
+    await this.exec("/usr/bin/xattr", ["-dr", "com.apple.quarantine", appPath]).catch(() => {});
     try {
-      await execFileAsync("/usr/bin/codesign", ["--verify", "--strict", appPath]);
+      await this.exec("/usr/bin/codesign", ["--verify", "--deep", "--strict", "-R", `=${requirement}`, appPath]);
     } catch (err) {
-      throw new Error(`Downloaded app failed signature check: ${err.stderr || err.message}`);
+      throw new Error(`Downloaded app isn't signed by ScottySpeaks's Developer ID: ${err.stderr || err.message}`);
     }
-    // Any valid signature passes --verify; also require the running app's
-    // own signing identity so only Scott's builds can replace it.
-    const requirement = running ? await this.designatedRequirement(running) : null;
-    if (requirement && !(await this.satisfiesRequirement(appPath, requirement)))
-      throw new Error("Downloaded app is signed by a different identity than this SS2");
+    try {
+      await this.exec("/usr/sbin/spctl", ["--assess", "--type", "execute", appPath]);
+    } catch (err) {
+      throw new Error(`Downloaded app isn't notarized: ${err.stderr || err.message}`);
+    }
+    // The running app must carry the same identity; a dev or self-signed
+    // build (or one whose requirement can't be read) never self-updates.
+    try {
+      await this.exec("/usr/bin/codesign", ["--verify", "-R", `=${requirement}`, running]);
+    } catch (err) {
+      throw new UpdateRefused(
+        "running-unsigned",
+        `This copy of ScottySpeaks isn't signed with the release Developer ID, so it can't update itself: ${err.stderr || err.message}`
+      );
+    }
   }
 
   async satisfiesRequirement(appPath, requirement) {
     try {
-      // "=" marks inline requirement text; without it codesign reads a file path.
-      await execFileAsync("/usr/bin/codesign", [
-        "--verify",
-        "--strict",
-        "-R",
-        `=${requirement}`,
-        appPath,
-      ]);
+      await this.exec("/usr/bin/codesign", ["--verify", "--strict", "-R", `=${requirement}`, appPath]);
       return true;
     } catch {
       return false;
@@ -344,68 +517,49 @@ class UpdateManager {
 
   async designatedRequirement(appPath) {
     try {
-      const { stdout, stderr } = await execFileAsync("/usr/bin/codesign", ["-d", "-r-", appPath]);
+      const { stdout, stderr } = await this.exec("/usr/bin/codesign", ["-d", "-r-", appPath]);
       return parseDesignatedRequirement(`${stdout}\n${stderr}`);
     } catch {
       return null;
     }
   }
 
-  /**
-   * Writes and launches a detached script that waits for this process to
-   * exit, swaps the bundle (new copy first, so a failure never leaves the
-   * user without an app), and optionally relaunches.
-   */
   spawnSwapScript({ relaunch }) {
     const target = this.getRunningBundlePath();
     if (!target) throw new Error("Not running from an app bundle; can't install update");
     if (!this.stagedAppPath || !fs.existsSync(this.stagedAppPath)) {
       throw new Error("Downloaded update is missing; download it again");
     }
-
-    const q = shellQuote;
-    const logPath = path.join(os.tmpdir(), "ss2-update.log");
-    const script = `#!/bin/bash
-exec >>${q(logPath)} 2>&1
-echo "=== $(date) installing update into ${target.replace(/[`$"\\]/g, "")} ==="
-PID=${process.pid}
-for i in $(seq 1 120); do kill -0 "$PID" 2>/dev/null || break; sleep 0.5; done
-if kill -0 "$PID" 2>/dev/null; then echo "app still running; aborting"; exit 1; fi
-
-TARGET=${q(target)}
-NEW="$TARGET.new-$$"
-OLD="$TARGET.old-$$"
-rm -rf "$NEW"
-if ! /usr/bin/ditto ${q(this.stagedAppPath)} "$NEW"; then
-  echo "copy failed"; rm -rf "$NEW"; ${relaunch ? `open "$TARGET";` : ""} exit 1
-fi
-if mv "$TARGET" "$OLD" && mv "$NEW" "$TARGET"; then
-  rm -rf "$OLD"
-  echo "swap ok"
-else
-  echo "swap failed; restoring"
-  [ -d "$OLD" ] && [ ! -d "$TARGET" ] && mv "$OLD" "$TARGET"
-  rm -rf "$NEW"
-fi
-/usr/bin/xattr -dr com.apple.quarantine "$TARGET" 2>/dev/null || true
-rm -rf ${q(this.stagingDir || "")}
-${relaunch ? `open "$TARGET"` : ""}
-rm -f "$0"
-`;
-    const scriptPath = path.join(os.tmpdir(), `ss2-install-update-${process.pid}.sh`);
-    fs.writeFileSync(scriptPath, script, { mode: 0o755 });
+    const logPath = this.userDataFile("update.log");
+    const resultPath = this.userDataFile("update-result.json");
+    const confirmPath = this.userDataFile("update-confirmed");
+    fs.writeFileSync(
+      this.userDataFile("update-pending.json"),
+      JSON.stringify({ version: this.release.version, at: new Date().toISOString() })
+    );
+    const script = buildSwapScript({
+      pid: process.pid,
+      target,
+      staged: this.stagedAppPath,
+      stagingDir: this.stagingDir,
+      resultPath,
+      confirmPath,
+      version: this.release.version,
+      relaunch,
+      logPath,
+    });
+    const scriptPath = path.join(os.tmpdir(), `scottyspeaks-install-update-${process.pid}.sh`);
+    fs.writeFileSync(scriptPath, script, { mode: 0o700 });
     const child = spawn("/bin/bash", [scriptPath], { detached: true, stdio: "ignore" });
     child.unref();
-    console.log(`🔄 Update installer launched (log: ${logPath})`);
   }
 
-  /** Mirrors electron-updater's autoInstallOnAppQuit. */
   installQuitHook() {
     if (this.quitHookInstalled) return;
     this.quitHookInstalled = true;
     const { app } = require("electron");
     app.on("will-quit", () => {
-      if (this.updateDownloaded && !this.isInstalling) {
+      if (this.updateDownloaded && !this.isInstalling && !this.isRecording?.()) {
         try {
           this.isInstalling = true;
           this.spawnSwapScript({ relaunch: false });
@@ -420,16 +574,12 @@ rm -f "$0"
     if (this.isDev) {
       return { success: false, message: "Update installation is disabled in development mode" };
     }
-    if (!this.updateDownloaded) {
-      return { success: false, message: "No update available to install" };
-    }
-    if (this.isInstalling) {
-      return { success: false, message: "Update installation already in progress" };
-    }
+    if (!this.updateDownloaded) return { success: false, message: "No update available to install" };
+    if (this.isInstalling) return { success: false, message: "Update installation already in progress" };
     if (this.isRecording?.()) {
       return {
         success: false,
-        message: "Stop the call or screen recording first; the update installs when SS2 quits.",
+        message: "Stop the call or screen recording first; the update installs when ScottySpeaks quits.",
       };
     }
 
@@ -438,29 +588,27 @@ rm -f "$0"
       this.spawnSwapScript({ relaunch: true });
     } catch (error) {
       this.isInstalling = false;
-      this.reportError(error);
+      this.lastError = error.message;
+      this.emitState();
+      this.reportError(error, { visible: true });
       throw error;
     }
 
-    console.log("🔄 Quitting to install update...");
     const { app, BrowserWindow } = require("electron");
-    // Remove listeners that keep windows/app alive so the quit goes through.
     app.removeAllListeners("window-all-closed");
     BrowserWindow.getAllWindows().forEach((win) => win.removeAllListeners("close"));
     setTimeout(() => app.quit(), 100);
-    // If something still blocks the quit, force it so the installer can run.
     setTimeout(() => app.exit(0), 8000);
-
     return { success: true, message: "Update installation started" };
   }
 
   discardStaged() {
-    if (this.stagingDir) {
-      fs.rmSync(this.stagingDir, { recursive: true, force: true });
-    }
+    if (this.stagingDir) fs.rmSync(this.stagingDir, { recursive: true, force: true });
     this.stagingDir = null;
     this.stagedAppPath = null;
+    const wasDownloaded = this.updateDownloaded;
     this.updateDownloaded = false;
+    if (wasDownloaded) this.emitState();
   }
 
   async getAppVersion() {
@@ -469,10 +617,20 @@ rm -f "$0"
   }
 
   async getUpdateStatus() {
+    let updatesConfigured = true;
+    try {
+      pinnedRequirement(this.identity);
+    } catch {
+      updatesConfigured = false;
+    }
     return {
       updateAvailable: this.updateAvailable,
       updateDownloaded: this.updateDownloaded,
       isDevelopment: this.isDev,
+      updatesConfigured,
+      lastError: this.lastError,
+      refusal: this.refusal || null,
+      justUpdatedFrom: this.justUpdatedFrom || null,
     };
   }
 
@@ -495,19 +653,46 @@ rm -f "$0"
     } catch {}
   }
 
-  // "Updated to x.y.z" on the first launch of a new version.
+  /**
+   * First thing at launch: confirm a pending update so the installer keeps
+   * it, announce "Updated to x.y.z", and surface a failed or rolled-back
+   * install from the previous run.
+   */
   announceIfUpdated() {
     try {
       const { app } = require("electron");
-      const file = path.join(app.getPath("userData"), "last-run-version.json");
       const current = app.getVersion();
+      const pendingFile = this.userDataFile("update-pending.json");
+      let pending = null;
+      try {
+        pending = JSON.parse(fs.readFileSync(pendingFile, "utf8"));
+      } catch {}
+      if (pending && pending.version === current) {
+        fs.writeFileSync(this.userDataFile("update-confirmed"), current);
+        fs.rmSync(pendingFile, { force: true });
+      }
+
+      let result = null;
+      try {
+        result = JSON.parse(fs.readFileSync(this.userDataFile("update-result.json"), "utf8"));
+      } catch {}
+      if (result && result.status !== "ok" && result.status !== "installed" && result.version !== current) {
+        this.lastError = this.t("ss3.updater.installFailed", { version: result.version });
+        this.notify(this.t("ss3.updater.installFailedTitle"), this.lastError);
+        fs.rmSync(this.userDataFile("update-result.json"), { force: true });
+        fs.rmSync(pendingFile, { force: true });
+        this.emitState();
+      } else if (result) {
+        fs.rmSync(this.userDataFile("update-result.json"), { force: true });
+      }
+
+      const file = this.userDataFile("last-run-version.json");
       let previous = null;
       try {
         previous = JSON.parse(fs.readFileSync(file, "utf8")).version;
       } catch {}
       if (previous !== current) fs.writeFileSync(file, JSON.stringify({ version: current }));
       if (previous && isNewer(current, previous)) {
-        console.log(`✅ Updated from ${previous} to ${current}`);
         this.notify(
           this.t("updaterNotice.updated.title", { version: current }),
           this.t("updaterNotice.updated.body", { previous })
@@ -519,11 +704,8 @@ rm -f "$0"
     }
   }
 
-  // Quiet check: finds and downloads an update without showing errors; the
-  // will-quit hook installs it.
   async backgroundCheck() {
     if (this.isDownloading || this.isInstalling) return;
-    // macOS clears old temp files; a staged copy that vanished is re-downloaded.
     if (this.updateDownloaded && !(this.stagedAppPath && fs.existsSync(this.stagedAppPath)))
       this.discardStaged();
     this.isStartupCheck = true;
@@ -531,14 +713,14 @@ rm -f "$0"
       const result = await this.checkForUpdates();
       if (!result?.updateAvailable || !this.autoUpdateEnabled || this.updateDownloaded) return;
       const version = this.release.version;
-      await new Promise((resolve, reject) => {
-        this.isDownloading = true;
-        this.performDownload().then(resolve, (err) => {
-          this.isDownloading = false;
-          this.discardStaged();
-          reject(err);
-        });
-      });
+      this.isDownloading = true;
+      try {
+        await this.performDownload();
+      } catch (err) {
+        this.isDownloading = false;
+        this.discardStaged();
+        throw err;
+      }
       if (this.announcedReady !== version) {
         this.announcedReady = version;
         this.notify(
@@ -547,6 +729,9 @@ rm -f "$0"
         );
       }
     } catch (err) {
+      // A refused update is a real problem worth showing (in Settings), but
+      // not a notification every six hours.
+      if (err instanceof UpdateRefused) this.refusal = { code: err.code, message: err.message };
       console.warn("Background update check failed:", err.message || err);
     } finally {
       this.isStartupCheck = false;
@@ -556,23 +741,27 @@ rm -f "$0"
   checkForUpdatesOnStartup() {
     if (this.isDev) return;
     this.announceIfUpdated();
-    setTimeout(() => {
-      console.log("🔄 Checking for updates on startup...");
-      void this.backgroundCheck();
-    }, STARTUP_CHECK_DELAY_MS);
+    setTimeout(() => void this.backgroundCheck(), STARTUP_CHECK_DELAY_MS);
     this.checkTimer = setInterval(() => void this.backgroundCheck(), CHECK_INTERVAL_MS);
     this.checkTimer.unref?.();
   }
 
   cleanup() {
     clearInterval(this.checkTimer);
-    // Keep a downloaded update staged: the will-quit hook installs it.
-    if (!this.updateDownloaded && this.stagingDir && !this.isDownloading) {
-      this.discardStaged();
-    }
+    if (!this.updateDownloaded && this.stagingDir && !this.isDownloading) this.discardStaged();
   }
 }
 
-UpdateManager._internal = { isNewer, parseVersion, parseDesignatedRequirement };
+UpdateManager._internal = {
+  isNewer,
+  parseVersion,
+  parseDesignatedRequirement,
+  parseFeed,
+  pinnedRequirement,
+  buildSwapScript,
+  sha256File,
+  feedUrl,
+  UpdateRefused,
+};
 
 module.exports = UpdateManager;

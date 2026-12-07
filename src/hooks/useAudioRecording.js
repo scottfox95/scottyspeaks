@@ -8,6 +8,9 @@ import { getRecordingErrorTitle } from "../utils/recordingErrors";
 
 const FAILED_LABEL_MS = 4000;
 const LEVEL_HISTORY = 28; // ~2.8 s of meter at 100 ms per sample
+// What the last dictation heard and pasted, for onboarding's "Try it" report.
+// One dictation window per process, so module scope is enough.
+let lastDictationTexts = null;
 
 export const useAudioRecording = (toast, options = {}) => {
   const { t } = useTranslation();
@@ -133,6 +136,7 @@ export const useAudioRecording = (toast, options = {}) => {
           // A new take: start the timer, clear the last outcome and meter.
           setStartedAt((previous) => previous ?? Date.now());
           setOutcome(null);
+          lastDictationTexts = null;
         } else if (!isProcessing) {
           setStartedAt(null);
           setLevels(new Array(LEVEL_HISTORY).fill(0));
@@ -302,6 +306,7 @@ export const useAudioRecording = (toast, options = {}) => {
           setTranscript(finalText);
 
           const isStreaming = result.source?.includes("streaming");
+          lastDictationTexts = { rawText: result.rawText || "", finalText };
           const pasteStart = performance.now();
           const pasteResult = await audioManagerRef.current.safePaste(
             finalText,
@@ -484,6 +489,20 @@ export const useAudioRecording = (toast, options = {}) => {
   };
 
   const dismissOutcome = useCallback(() => setOutcome(null), []);
+
+  // Onboarding's "Try it" passes only on a real paste, so the control panel
+  // hears every outcome, with what was heard and what polish made of it.
+  // The text stays inside the app (main process relays it to the panel only).
+  useEffect(() => {
+    if (!outcome || !cardRef.current) return;
+    const texts = lastDictationTexts || {};
+    window.electronAPI?.reportDictationOutcome?.({
+      kind: outcome.kind,
+      app: outcome.app || null,
+      rawText: outcome.kind === "cancelled" ? "" : texts.rawText || "",
+      finalText: outcome.kind === "cancelled" ? "" : texts.finalText || "",
+    });
+  }, [outcome]);
 
   const toggleListening = async () => {
     const currentState = audioManagerRef.current?.getState();

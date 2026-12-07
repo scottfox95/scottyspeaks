@@ -9,6 +9,8 @@ import { useHotkey } from "../hooks/useHotkey";
 import { useToast } from "./ui/Toast";
 import { useUpdater } from "../hooks/useUpdater";
 import { useSettings } from "../hooks/useSettings";
+import { useAppMode } from "../hooks/useAppMode";
+import { useBackgroundPolish } from "../hooks/useBackgroundPolish";
 import {
   useTranscriptions,
   initializeTranscriptions,
@@ -24,6 +26,8 @@ const PersonalNotesView = React.lazy(() => import("./notes/PersonalNotesView"));
 const DictionaryView = React.lazy(() => import("./DictionaryView"));
 const SnippetsView = React.lazy(() => import("./SnippetsView"));
 const StyleView = React.lazy(() => import("./StyleView"));
+
+const ADVANCED_VIEWS: ControlPanelView[] = ["meetings", "screen", "personal-notes"];
 
 export default function ControlPanel() {
   const { t } = useTranslation();
@@ -44,6 +48,22 @@ export default function ControlPanel() {
   const { hotkey } = useHotkey();
   const { toast } = useToast();
   useSettings(); // initialize settings provider
+  const { advanced, loaded: modeLoaded } = useAppMode();
+  useBackgroundPolish();
+  const [settingsSection, setSettingsSection] = useState<string | undefined>(undefined);
+
+  // Advanced-only views fall back to Dictation when Advanced is off.
+  useEffect(() => {
+    if (modeLoaded && !advanced && ADVANCED_VIEWS.includes(activeView)) setActiveView("home");
+  }, [advanced, modeLoaded, activeView]);
+
+  // Menu-bar warning → "Fix permissions" opens Settings on the permissions section.
+  useEffect(() => {
+    return window.electronAPI?.onNavigateToSettings?.((section) => {
+      setSettingsSection(section === "permissions" ? "privacyData" : section);
+      setShowSettings(true);
+    });
+  }, []);
 
   const {
     status: updateStatus,
@@ -82,14 +102,14 @@ export default function ControlPanel() {
       )
         return;
       const view = { "1": "home", "2": "meetings", "3": "personal-notes", "4": "screen" }[event.key];
-      if (view) {
+      if (view && (advanced || !ADVANCED_VIEWS.includes(view as ControlPanelView))) {
         event.preventDefault();
         setActiveView(view as ControlPanelView);
       }
     };
     window.addEventListener("keydown", navigate);
     return () => window.removeEventListener("keydown", navigate);
-  }, []);
+  }, [advanced]);
 
   useEffect(() => {
     if (updateStatus.updateDownloaded && !isDownloading) {
@@ -264,7 +284,11 @@ export default function ControlPanel() {
         <Suspense fallback={null}>
           <SettingsModal
             open={showSettings}
-            onOpenChange={setShowSettings}
+            onOpenChange={(open) => {
+              setShowSettings(open);
+              if (!open) setSettingsSection(undefined);
+            }}
+            initialSection={settingsSection}
           />
         </Suspense>
       )}
@@ -278,10 +302,11 @@ export default function ControlPanel() {
           } as React.CSSProperties
         }
       >
-        <SpeechControls />
+        {advanced && <SpeechControls />}
       </div>
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <ControlPanelSidebar
+          advanced={advanced}
           activeView={activeView}
           onViewChange={setActiveView}
           onOpenSettings={() => setShowSettings(true)}

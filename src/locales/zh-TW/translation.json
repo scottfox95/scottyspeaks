@@ -17,7 +17,7 @@
     "openControlPanel": "開啟控制面板",
     "quit": "結束 ScottySpeaks",
     "tooltip": "ScottySpeaks - 語音輸入",
-    "recordingProblem": "⚠ 錄製已停止。開啟 SS2"
+    "recordingProblem": "⚠ 錄製已停止。開啟 ScottySpeaks"
   },
   "menu": {
     "appLabel": "ScottySpeaks",
@@ -1260,7 +1260,9 @@
     "autoStop": {
       "label": "靜音後自動停止",
       "off": "關閉",
+      "minutes_one": "{{count}} 分鐘",
       "minutes_other": "{{count}} 分鐘",
+      "stopped_one": "已連續 {{count}} 分鐘無人說話,錄音已自動停止。",
       "stopped_other": "已連續 {{count}} 分鐘無人說話,錄音已自動停止。",
       "warning": "未偵測到語音。{{seconds}} 秒後停止錄製。",
       "heldBy": "{{app}} 通話進行中，自動停止已暫停"
@@ -1268,7 +1270,7 @@
     "trim": {
       "button": "裁剪",
       "title": "裁剪錄音",
-      "help": "刪除通話結束後仍在繼續的錄音結尾。SS2 會尋找對話結束的位置。",
+      "help": "刪除通話結束後仍在繼續的錄音結尾。ScottySpeaks 會尋找對話結束的位置。",
       "analyzing": "正在尋找對話結束的位置…",
       "length": "錄音長度:{{length}}。",
       "noSuggestions": "未偵測到較長的靜音;請輸入裁剪時間。",
@@ -1420,8 +1422,8 @@
   "callAgent": {
     "tab": "代理",
     "title": "此通話的代理存取",
-    "help": "分享已儲存的筆記和轉錄證據。代理使用連線時，請保持 SS2 開啟。",
-    "ready": "已就緒 · 請保持 SS2 開啟",
+    "help": "分享已儲存的筆記和轉錄證據。代理使用連線時，請保持 ScottySpeaks 開啟。",
+    "ready": "已就緒 · 請保持 ScottySpeaks 開啟",
     "unavailable": "連線無法使用",
     "lastConnected": "上次代理請求：{{time}}",
     "notConnected": "尚無代理請求",
@@ -1435,7 +1437,7 @@
     "copied": "已複製",
     "filed": "已儲存新的 Markdown 副本。現有檔案和原始筆記未變更。",
     "configure": "設定代理",
-    "configHelp": "將設定複製到代理中。這些控制項不會修改外部設定。支援 Codex、Claude Code 和使用 JSON 的 MCP 用戶端。移動 SS2 後請重新整理設定。",
+    "configHelp": "將設定複製到代理中。這些控制項不會修改外部設定。支援 Codex、Claude Code 和使用 JSON 的 MCP 用戶端。移動 ScottySpeaks 後請重新整理設定。",
     "json": "MCP JSON",
     "codex": "Codex 指令",
     "claude": "Claude Code 指令",
@@ -1560,14 +1562,14 @@
     "delete": "丟到垃圾桶",
     "permission": {
       "title": "螢幕錄影權限已關閉",
-      "body": "macOS 阻擋了 SS2 錄製螢幕。請打開 系統設定 → 隱私權與安全性 → 螢幕與系統錄音，開啟 SS2，然後重新打開 SS2。",
+      "body": "macOS 阻擋了 ScottySpeaks 錄製螢幕。請打開 系統設定 → 隱私權與安全性 → 螢幕與系統錄音，開啟 ScottySpeaks，然後重新打開 ScottySpeaks。",
       "open": "打開系統設定",
       "retry": "重新檢查"
     },
     "verifying": "正在啟動，檢查音訊是否在儲存…",
     "stalled": "檔案已停止增長，此錄製可能未在儲存。",
-    "fellBack": "所選視窗無法使用，SS2 正在錄製它所在的顯示器。",
-    "windowNote": "如果開始錄製時視窗已最小化、位於其他空間或已關閉，SS2 會改為錄製其所在顯示器。",
+    "fellBack": "所選視窗無法使用，ScottySpeaks 正在錄製它所在的顯示器。",
+    "windowNote": "如果開始錄製時視窗已最小化、位於其他空間或已關閉，ScottySpeaks 會改為錄製其所在顯示器。",
     "demo": {
       "start": "錄製示範",
       "help": "錄製整個螢幕（含系統音訊和麥克風），同時錄製通話作為備份。一個失敗時另一個繼續。",
@@ -1582,23 +1584,23 @@
     "keepRecording": "繼續錄製",
     "autoStopWarning": {
       "title": "通話錄製即將停止",
-      "body": "未偵測到語音。錄製將在 {{seconds}} 秒後停止。開啟 SS2 可繼續錄製。"
+      "body": "未偵測到語音。錄製將在 {{seconds}} 秒後停止。開啟 ScottySpeaks 可繼續錄製。"
     },
     "autoStopped": {
       "title": "通話錄製已停止",
-      "body": "SS2 已 {{minutes}} 分鐘未聽到語音，已停止錄製。音訊已儲存。"
+      "body": "ScottySpeaks 已 {{minutes}} 分鐘未聽到語音，已停止錄製。音訊已儲存。"
     },
     "stalledCall": {
       "title": "通話錄製未在儲存",
-      "body": "錄製檔案已停止增長。請立即檢查 SS2，可能需要重新開始錄製。"
+      "body": "錄製檔案已停止增長。請立即檢查 ScottySpeaks，可能需要重新開始錄製。"
     },
     "stalledScreen": {
       "title": "螢幕錄製未在儲存",
-      "body": "錄製檔案已停止增長。請立即檢查 SS2，可能需要重新開始錄製。"
+      "body": "錄製檔案已停止增長。請立即檢查 ScottySpeaks，可能需要重新開始錄製。"
     },
     "fellBack": {
       "title": "改為錄製整個螢幕",
-      "body": "所選視窗無法使用，SS2 正在錄製它所在的顯示器。"
+      "body": "所選視窗無法使用，ScottySpeaks 正在錄製它所在的顯示器。"
     },
     "limit": {
       "title": "通話錄製已停止",
@@ -1631,12 +1633,12 @@
   },
   "updaterNotice": {
     "updated": {
-      "title": "SS2 已更新到 {{version}}",
+      "title": "ScottySpeaks 已更新到 {{version}}",
       "body": "之前的版本：{{previous}}"
     },
     "ready": {
-      "title": "SS2 {{version}} 已就緒",
-      "body": "將在下次結束 SS2 時安裝，也可在設定中立即安裝。"
+      "title": "ScottySpeaks {{version}} 已就緒",
+      "body": "將在下次結束 ScottySpeaks 時安裝，也可在設定中立即安裝。"
     }
   },
   "pasteLast": {
@@ -1677,13 +1679,149 @@
     "gotIt": "知道了",
     "pastedInto": "已貼到 {{app}} ✓",
     "pasted": "已貼上 ✓",
+    "words_one": "{{count}} 個詞。",
     "words_other": "{{count}} 個詞。",
     "pasteAgain": "按 {{hotkey}} 可再次貼上。",
     "clipboardTitle": "已在剪貼簿中。",
-    "clipboardBody": "SS2 無法貼到 {{app}}（{{reason}}）。請在需要的位置按 ⌘V。",
-    "clipboardBodyNoApp": "SS2 無法貼上（{{reason}}）。請在需要的位置按 ⌘V。",
+    "clipboardBody": "ScottySpeaks 無法貼到 {{app}}（{{reason}}）。請在需要的位置按 ⌘V。",
+    "clipboardBodyNoApp": "ScottySpeaks 無法貼上（{{reason}}）。請在需要的位置按 ⌘V。",
     "manualTitle": "未貼上。",
-    "manualBody": "SS2 無法貼上（{{reason}}）。文字已儲存在歷史記錄中。",
+    "manualBody": "ScottySpeaks 無法貼上（{{reason}}）。文字已儲存在歷史記錄中。",
     "cancelledBody": "已取消，未貼上任何內容。"
+  },
+  "ss3": {
+    "onboarding": {
+      "stepOf": "第 {{current}} 步，共 {{total}} 步",
+      "openSettings": "打開設定",
+      "continueAnyway": "仍然繼續",
+      "welcome": {
+        "title": "自然說話，它幫你打字。",
+        "subtitle": "在任何 App 中，私密地，在你的 Mac 上。",
+        "private": "不需要帳號、雲端或金鑰。",
+        "cta": "開始",
+        "gift": "來自 Scott 的禮物",
+        "unsupportedTitle": "這台 Mac 無法執行 ScottySpeaks",
+        "problems": {
+          "not-mac": "ScottySpeaks 只能在 Mac 上執行。",
+          "intel": "需要搭載 Apple 晶片（M1 或更新）的 Mac。這台 Mac 使用 Intel 處理器。",
+          "old-macos": "需要 macOS 14 Sonoma 或更新版本。請在系統設定 → 一般 → 軟體更新中更新。",
+          "low-disk": "語音模型需要約 1.5 GB 可用空間。這台 Mac 有 {{free}} GB 可用。"
+        }
+      },
+      "model": {
+        "downloading": "正在下載語音模型… {{percent}}%",
+        "preparing": "正在準備（僅一次，約 15 秒）…",
+        "error": "語音模型下載失敗。請檢查網路連線。",
+        "retry": "重試",
+        "secondsLeft_one": "大約還剩 {{count}} 秒",
+        "secondsLeft_other": "大約還剩 {{count}} 秒",
+        "minutesLeft_one": "大約還剩 {{count}} 分鐘",
+        "minutesLeft_other": "大約還剩 {{count}} 分鐘"
+      },
+      "microphone": {
+        "title": "讓它能聽到你",
+        "body": "只有在你按住聽寫鍵時，ScottySpeaks 才會聆聽。",
+        "allow": "允許麥克風",
+        "level": "麥克風音量",
+        "sayHello": "說幾句話來測試一下。",
+        "heard": "聽到了",
+        "heardBody": "你的麥克風運作正常。",
+        "picker": "麥克風",
+        "systemDefault": "系統預設",
+        "deniedTitle": "麥克風取用權已關閉",
+        "deniedBody": "請在隱私權與安全性 → 麥克風中打開 ScottySpeaks，然後回到這裡。",
+        "noDeviceTitle": "找不到麥克風",
+        "noDeviceBody": "請連接麥克風或耳機。此畫面會立即偵測到。",
+        "silentTitle": "麥克風沒有收到聲音",
+        "silentBody": "它可能已靜音，或正在使用另一個麥克風。請在上方選擇其他麥克風，或檢查聲音設定。",
+        "errorTitle": "麥克風無法啟動",
+        "errorBody": "可能有其他 App 正在使用它。請關閉該 App 或選擇其他麥克風，然後重試。",
+        "openSound": "打開聲音設定"
+      },
+      "accessibility": {
+        "title": "讓它幫你打字",
+        "body": "macOS 只會請求一次許可，讓 ScottySpeaks 能把文字輸入到游標所在位置。",
+        "open": "打開輔助使用設定",
+        "openAgain": "再次打開",
+        "waiting": "打開 ScottySpeaks 旁邊的開關。此畫面會自動繼續。",
+        "granted": "完成。ScottySpeaks 可以幫你打字了。",
+        "skip": "略過：改為拷貝到剪貼板",
+        "guideTitle": "打開 ScottySpeaks",
+        "guideBody": "在列表中打開 ScottySpeaks 旁邊的開關即可。"
+      },
+      "try": {
+        "title": "試試看",
+        "instruction": "點一下輸入框，按住 {{key}} 並說：",
+        "phrase": "提醒我明天寄出照片。",
+        "placeholder": "你的文字會出現在這裡。",
+        "fieldLabel": "練習輸入框",
+        "success": "成功了。它在任何 App 中都會這樣輸入。",
+        "heard": "聽到的：",
+        "polished": "潤飾後：",
+        "notYet": "沒有輸入到這裡。請點一下輸入框，按住按鍵再試一次。",
+        "clipboardMode": "輸入已關閉，每次聽寫都會放到剪貼板。按 ⌘V 貼上。",
+        "changeShortcut": "更改快速鍵"
+      },
+      "done": {
+        "title": "一切就緒",
+        "body": "它常駐在選單列。在任何地方按住 {{key}} 即可聽寫。",
+        "openAtLogin": "登入時打開",
+        "polishDownloading": "潤飾功能（更規範的標點和格式）正在背景下載，準備好後會自動開啟。在此之前為一般聽寫。",
+        "polishOffMemory": "這台 Mac 只有 8 GB 記憶體，因此 ScottySpeaks 使用內建的快速清理，而不是較大的潤飾模型。",
+        "polishOffDisk": "可用空間不足以安裝潤飾模型（約 5 GB），因此 ScottySpeaks 暫時使用內建的快速清理。",
+        "cta": "開始聽寫"
+      }
+    },
+    "permissions": {
+      "states": {
+        "granted": "已開啟",
+        "denied": "已關閉",
+        "not-asked": "未設定",
+        "restricted": "被你的組織封鎖",
+        "needs-restart": "重新啟動以完成"
+      },
+      "allow": "允許",
+      "fix": "修正",
+      "fixTyping": "開啟輸入",
+      "microphone": {
+        "title": "麥克風",
+        "why": "在你按住聽寫鍵時聽取你的聲音。"
+      },
+      "accessibility": {
+        "title": "輔助使用",
+        "why": "把你的文字輸入到正在使用的 App 中。"
+      },
+      "screen": {
+        "title": "螢幕與系統音訊錄製",
+        "why": "第一次錄製通話或螢幕時詢問。"
+      },
+      "diagnosticsHint": "有問題嗎？拷貝一份報告寄給 Scott。報告不含聽寫內容或音訊。",
+      "copyDiagnostics": "拷貝診斷資訊",
+      "copied": "已拷貝"
+    },
+    "advanced": {
+      "title": "進階",
+      "description": "顯示通話筆記、螢幕錄製、個人筆記、朗讀、引擎與模型選擇、提示詞編輯器和雲端服務供應商。"
+    },
+    "polish": {
+      "readyTitle": "潤飾已開啟",
+      "readyBody": "你的聽寫現在有更規範的標點和格式。"
+    },
+    "updater": {
+      "notConfigured": "此版本已關閉自動更新。ScottySpeaks 使用 Scott 的 Apple Developer ID 簽署後會自動開啟。",
+      "installFailedTitle": "更新未安裝",
+      "installFailed": "ScottySpeaks {{version}} 未能安裝，你仍在使用目前版本。請從選單列重試。"
+    },
+    "moveToApplications": {
+      "message": "將 ScottySpeaks 移到「應用程式」檔案夾？",
+      "detail": "它需要位於「應用程式」中才能自動更新並保留權限。",
+      "move": "移到「應用程式」",
+      "notNow": "以後再說"
+    },
+    "tray": {
+      "permissionMissing": "⚠ ScottySpeaks 需要一項權限：修正",
+      "updateReady": "更新已就緒：重新啟動以更新到 {{version}}",
+      "updateFailed": "⚠ 更新未安裝：詳細資訊"
+    }
   }
 }

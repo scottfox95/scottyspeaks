@@ -17,7 +17,7 @@
     "openControlPanel": "コントロールパネルを開く",
     "quit": "ScottySpeaks を終了",
     "tooltip": "ScottySpeaks - 音声ディクテーション",
-    "recordingProblem": "⚠ 録音が停止しました。SS2 を開く"
+    "recordingProblem": "⚠ 録音が停止しました。ScottySpeaks を開く"
   },
   "menu": {
     "appLabel": "ScottySpeaks",
@@ -1260,7 +1260,9 @@
     "autoStop": {
       "label": "無音で自動停止",
       "off": "オフ",
+      "minutes_one": "{{count}} 分",
       "minutes_other": "{{count}} 分",
+      "stopped_one": "{{count}} 分間発話がなかったため、録音を自動停止しました。",
       "stopped_other": "{{count}} 分間発話がなかったため、録音を自動停止しました。",
       "warning": "音声が検出されません。{{seconds}} 秒後に停止します。",
       "heldBy": "{{app}} の通話中のため自動停止を保留しています"
@@ -1268,7 +1270,7 @@
     "trim": {
       "button": "トリム",
       "title": "録音をトリム",
-      "help": "通話後も続いていた録音の末尾を削除します。SS2 が会話の終わった位置を探します。",
+      "help": "通話後も続いていた録音の末尾を削除します。ScottySpeaks が会話の終わった位置を探します。",
       "analyzing": "会話の終わりを探しています…",
       "length": "録音の長さ: {{length}}。",
       "noSuggestions": "長い無音は見つかりませんでした。トリムする時刻を入力してください。",
@@ -1420,8 +1422,8 @@
   "callAgent": {
     "tab": "エージェント",
     "title": "この通話へのエージェントアクセス",
-    "help": "保存済みのメモと文字起こしの証拠を共有します。エージェントが接続を使用する間は SS2 を開いておいてください。",
-    "ready": "準備完了 · SS2 を開いたままにしてください",
+    "help": "保存済みのメモと文字起こしの証拠を共有します。エージェントが接続を使用する間は ScottySpeaks を開いておいてください。",
+    "ready": "準備完了 · ScottySpeaks を開いたままにしてください",
     "unavailable": "接続を利用できません",
     "lastConnected": "最終エージェントリクエスト：{{time}}",
     "notConnected": "エージェントからのリクエストはまだありません",
@@ -1435,7 +1437,7 @@
     "copied": "コピーしました",
     "filed": "新しい Markdown コピーを保存しました。既存のファイルと元のメモは変更されていません。",
     "configure": "エージェントを設定",
-    "configHelp": "設定をエージェントにコピーしてください。外部設定は変更されません。Codex、Claude Code、および JSON を使用する MCP クライアントに対応しています。SS2 を移動した後は設定を更新してください。",
+    "configHelp": "設定をエージェントにコピーしてください。外部設定は変更されません。Codex、Claude Code、および JSON を使用する MCP クライアントに対応しています。ScottySpeaks を移動した後は設定を更新してください。",
     "json": "MCP JSON",
     "codex": "Codex コマンド",
     "claude": "Claude Code コマンド",
@@ -1560,7 +1562,7 @@
     "delete": "ゴミ箱に入れる",
     "permission": {
       "title": "画面収録の権限がオフです",
-      "body": "macOS が SS2 の画面収録をブロックしました。システム設定 → プライバシーとセキュリティ → 画面とシステムオーディオの収録 で SS2 をオンにし、SS2 を再起動してください。",
+      "body": "macOS が ScottySpeaks の画面収録をブロックしました。システム設定 → プライバシーとセキュリティ → 画面とシステムオーディオの収録 で ScottySpeaks をオンにし、ScottySpeaks を再起動してください。",
       "open": "システム設定を開く",
       "retry": "再確認"
     },
@@ -1582,7 +1584,7 @@
     "keepRecording": "録音を続ける",
     "autoStopWarning": {
       "title": "通話の録音がまもなく停止します",
-      "body": "音声が検出されません。{{seconds}} 秒後に録音を停止します。続けるには SS2 を開いてください。"
+      "body": "音声が検出されません。{{seconds}} 秒後に録音を停止します。続けるには ScottySpeaks を開いてください。"
     },
     "autoStopped": {
       "title": "通話の録音を停止しました",
@@ -1590,11 +1592,11 @@
     },
     "stalledCall": {
       "title": "通話の録音が保存されていません",
-      "body": "録音ファイルが大きくならなくなりました。SS2 を確認してください。新しく録音を始める必要があるかもしれません。"
+      "body": "録音ファイルが大きくならなくなりました。ScottySpeaks を確認してください。新しく録音を始める必要があるかもしれません。"
     },
     "stalledScreen": {
       "title": "画面収録が保存されていません",
-      "body": "録音ファイルが大きくならなくなりました。SS2 を確認してください。新しく録音を始める必要があるかもしれません。"
+      "body": "録音ファイルが大きくならなくなりました。ScottySpeaks を確認してください。新しく録音を始める必要があるかもしれません。"
     },
     "fellBack": {
       "title": "代わりに画面全体を収録しています",
@@ -1631,12 +1633,12 @@
   },
   "updaterNotice": {
     "updated": {
-      "title": "SS2 を {{version}} にアップデートしました",
+      "title": "ScottySpeaks を {{version}} にアップデートしました",
       "body": "以前のバージョン: {{previous}}"
     },
     "ready": {
-      "title": "SS2 {{version}} の準備ができました",
-      "body": "次回 SS2 を終了したときにインストールされます。設定から今すぐインストールすることもできます。"
+      "title": "ScottySpeaks {{version}} の準備ができました",
+      "body": "次回 ScottySpeaks を終了したときにインストールされます。設定から今すぐインストールすることもできます。"
     }
   },
   "pasteLast": {
@@ -1677,6 +1679,7 @@
     "gotIt": "OK",
     "pastedInto": "{{app}} に貼り付けました ✓",
     "pasted": "貼り付けました ✓",
+    "words_one": "{{count}} 語。",
     "words_other": "{{count}} 語。",
     "pasteAgain": "{{hotkey}} でもう一度貼り付けます。",
     "clipboardTitle": "クリップボードにあります。",
@@ -1685,5 +1688,140 @@
     "manualTitle": "貼り付けていません。",
     "manualBody": "貼り付けできませんでした（{{reason}}）。テキストは履歴に保存されています。",
     "cancelledBody": "キャンセルしました。何も貼り付けていません。"
+  },
+  "ss3": {
+    "onboarding": {
+      "stepOf": "ステップ {{current}} / {{total}}",
+      "openSettings": "設定を開く",
+      "continueAnyway": "このまま続ける",
+      "welcome": {
+        "title": "普通に話すだけ。代わりに入力します。",
+        "subtitle": "どのアプリでも、プライベートに、あなたの Mac で。",
+        "private": "アカウントもクラウドもキーも不要です。",
+        "cta": "はじめる",
+        "gift": "Scott からの贈り物",
+        "unsupportedTitle": "この Mac では ScottySpeaks を使えません",
+        "problems": {
+          "not-mac": "ScottySpeaks は Mac 専用です。",
+          "intel": "Apple シリコン（M1 以降）搭載の Mac が必要です。この Mac は Intel プロセッサです。",
+          "old-macos": "macOS 14 Sonoma 以降が必要です。システム設定 → 一般 → ソフトウェアアップデートで更新してください。",
+          "low-disk": "音声モデル用に約 1.5 GB の空き容量が必要です。この Mac の空き容量は {{free}} GB です。"
+        }
+      },
+      "model": {
+        "downloading": "音声モデルをダウンロード中… {{percent}}%",
+        "preparing": "準備中（初回のみ、約 15 秒）…",
+        "error": "音声モデルをダウンロードできませんでした。接続を確認してください。",
+        "retry": "再試行",
+        "secondsLeft_one": "残り約 {{count}} 秒",
+        "secondsLeft_other": "残り約 {{count}} 秒",
+        "minutesLeft_one": "残り約 {{count}} 分",
+        "minutesLeft_other": "残り約 {{count}} 分"
+      },
+      "microphone": {
+        "title": "声を聞き取るために",
+        "body": "ScottySpeaks は音声入力キーを押している間だけ聞き取ります。",
+        "allow": "マイクを許可",
+        "level": "マイクの入力レベル",
+        "sayHello": "テストのために何か話してください。",
+        "heard": "聞こえました",
+        "heardBody": "マイクは正常です。",
+        "picker": "マイク",
+        "systemDefault": "システムのデフォルト",
+        "deniedTitle": "マイクへのアクセスがオフです",
+        "deniedBody": "プライバシーとセキュリティ → マイクで ScottySpeaks をオンにして、ここに戻ってください。",
+        "noDeviceTitle": "マイクが見つかりません",
+        "noDeviceBody": "マイクかヘッドセットを接続してください。この画面はすぐに検出します。",
+        "silentTitle": "マイクが音を拾っていません",
+        "silentBody": "ミュートされているか、別のマイクが使われている可能性があります。上で別のマイクを選ぶか、サウンド設定を確認してください。",
+        "errorTitle": "マイクを開始できませんでした",
+        "errorBody": "別のアプリが使用中の可能性があります。そのアプリを閉じるか、別のマイクを選んで再試行してください。",
+        "openSound": "サウンド設定を開く"
+      },
+      "accessibility": {
+        "title": "代わりに入力するために",
+        "body": "ScottySpeaks がカーソルの位置に言葉を入力できるよう、macOS が一度だけ許可を求めます。",
+        "open": "アクセシビリティ設定を開く",
+        "openAgain": "もう一度開く",
+        "waiting": "ScottySpeaks の横のスイッチをオンにしてください。この画面は自動で進みます。",
+        "granted": "完了しました。ScottySpeaks が代わりに入力できます。",
+        "skip": "スキップ：代わりにクリップボードにコピー",
+        "guideTitle": "ScottySpeaks をオンに",
+        "guideBody": "リストで ScottySpeaks の横のスイッチをオンにしてください。それだけです。"
+      },
+      "try": {
+        "title": "試してみる",
+        "instruction": "ボックスをクリックし、{{key}} を押したまま話してください：",
+        "phrase": "明日写真を送るようリマインドして。",
+        "placeholder": "ここに言葉が入ります。",
+        "fieldLabel": "練習用の欄",
+        "success": "うまくいきました。どのアプリでもこのように入力します。",
+        "heard": "聞き取り：",
+        "polished": "仕上げ後：",
+        "notYet": "ここに入力されませんでした。ボックスをクリックし、キーを押したままもう一度試してください。",
+        "clipboardMode": "入力はオフなので、音声入力はクリップボードに入ります。⌘V で貼り付けてください。",
+        "changeShortcut": "ショートカットを変更"
+      },
+      "done": {
+        "title": "準備完了",
+        "body": "メニューバーに常駐します。どこでも {{key}} を押したまま話せば入力できます。",
+        "openAtLogin": "ログイン時に開く",
+        "polishDownloading": "仕上げ機能（より整った句読点と書式）はバックグラウンドでダウンロード中で、準備ができると自動でオンになります。それまではシンプルな音声入力です。",
+        "polishOffMemory": "この Mac のメモリは 8 GB のため、大きな仕上げモデルの代わりに内蔵の簡易クリーンアップを使います。",
+        "polishOffDisk": "仕上げモデル（約 5 GB）の空き容量が足りないため、当面は内蔵の簡易クリーンアップを使います。",
+        "cta": "音声入力をはじめる"
+      }
+    },
+    "permissions": {
+      "states": {
+        "granted": "オン",
+        "denied": "オフ",
+        "not-asked": "未設定",
+        "restricted": "組織によりブロック",
+        "needs-restart": "再起動して完了"
+      },
+      "allow": "許可",
+      "fix": "修正",
+      "fixTyping": "入力をオンにする",
+      "microphone": {
+        "title": "マイク",
+        "why": "音声入力キーを押している間、声を聞き取ります。"
+      },
+      "accessibility": {
+        "title": "アクセシビリティ",
+        "why": "使用中のアプリに言葉を入力します。"
+      },
+      "screen": {
+        "title": "画面とシステムオーディオの収録",
+        "why": "通話や画面を初めて録画するときに確認されます。"
+      },
+      "diagnosticsHint": "うまく動きませんか？Scott に送るレポートをコピーできます。音声入力の内容や音声は含まれません。",
+      "copyDiagnostics": "診断情報をコピー",
+      "copied": "コピーしました"
+    },
+    "advanced": {
+      "title": "詳細",
+      "description": "通話メモ、画面収録、個人メモ、読み上げ、エンジンとモデルの選択、プロンプトエディタ、クラウドプロバイダを表示します。"
+    },
+    "polish": {
+      "readyTitle": "仕上げ機能がオンになりました",
+      "readyBody": "音声入力の句読点と書式がより整うようになりました。"
+    },
+    "updater": {
+      "notConfigured": "このビルドでは自動アップデートはオフです。ScottySpeaks が Scott の Apple Developer ID で署名されるとオンになります。",
+      "installFailedTitle": "アップデートをインストールできませんでした",
+      "installFailed": "ScottySpeaks {{version}} をインストールできなかったため、現在のバージョンのままです。メニューバーからもう一度お試しください。"
+    },
+    "moveToApplications": {
+      "message": "ScottySpeaks をアプリケーションフォルダに移動しますか？",
+      "detail": "自動アップデートと権限の維持のため、アプリケーションフォルダに置く必要があります。",
+      "move": "アプリケーションに移動",
+      "notNow": "今はしない"
+    },
+    "tray": {
+      "permissionMissing": "⚠ ScottySpeaks に権限が必要です：修正",
+      "updateReady": "アップデート準備完了：再起動して {{version}} に更新",
+      "updateFailed": "⚠ アップデートをインストールできませんでした：詳細"
+    }
   }
 }

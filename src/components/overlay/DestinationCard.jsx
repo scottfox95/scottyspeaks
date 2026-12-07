@@ -46,6 +46,24 @@ export default function DestinationCard({
     return () => clearInterval(timer);
   }, [state]);
 
+  // After a paste that didn't land, re-check Accessibility: if it's the
+  // reason, the card offers a one-click fix instead of only "Got it".
+  const [typingOff, setTypingOff] = useState(false);
+  useEffect(() => {
+    if (state !== "clipboard" && state !== "manual") {
+      setTypingOff(false);
+      return;
+    }
+    let alive = true;
+    window.electronAPI
+      ?.permissionsRefresh?.()
+      .then((s) => alive && setTypingOff(!!s && s.accessibility !== "granted"))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [state]);
+
   const elapsed = startedAt ? (frozenAt ?? now) - startedAt : 0;
   const app = outcome?.app || targetApp;
   const live = state === "listening";
@@ -135,6 +153,18 @@ export default function DestinationCard({
               ? t("overlay.clipboardBody", { app, reason: outcome?.reason })
               : t("overlay.clipboardBodyNoApp", { reason: outcome?.reason })
             : t("overlay.manualBody", { reason: outcome?.reason })}
+          {typingOff && (
+            <button
+              type="button"
+              className="ss2-card__btn"
+              onClick={() => {
+                window.electronAPI?.permissionsRequest?.("accessibility");
+                onDismiss?.();
+              }}
+            >
+              {t("ss3.permissions.fixTyping")}
+            </button>
+          )}
           <button type="button" className="ss2-card__btn" onClick={onDismiss}>
             {t("overlay.gotIt")}
           </button>

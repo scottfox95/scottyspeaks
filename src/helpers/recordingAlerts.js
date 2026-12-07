@@ -12,23 +12,23 @@ const MAX_ALERTS = 20;
 const DEFAULTS = {
   autoStopWarning: [
     "Call recording stops soon",
-    "No speech detected. Recording stops in {{seconds}} seconds. Open SS2 to keep recording.",
+    "No speech detected. Recording stops in {{seconds}} seconds. Open ScottySpeaks to keep recording.",
   ],
   autoStopped: [
     "Call recording stopped",
-    "SS2 heard no speech for {{minutes}} minutes and stopped the recording. The audio is saved.",
+    "ScottySpeaks heard no speech for {{minutes}} minutes and stopped the recording. The audio is saved.",
   ],
   stalledCall: [
     "Call recording isn't saving",
-    "The recording file stopped growing. Check SS2 now; you may need to start a new recording.",
+    "The recording file stopped growing. Check ScottySpeaks now; you may need to start a new recording.",
   ],
   stalledScreen: [
     "Screen recording isn't saving",
-    "The recording file stopped growing. Check SS2 now; you may need to start a new recording.",
+    "The recording file stopped growing. Check ScottySpeaks now; you may need to start a new recording.",
   ],
   fellBack: [
     "Recording the whole screen instead",
-    "The chosen window wasn't available, so SS2 is recording the display it was on.",
+    "The chosen window wasn't available, so ScottySpeaks is recording the display it was on.",
   ],
   limit: ["Call recording stopped", "The recording reached the 6-hour limit. The audio is saved."],
   disk: [

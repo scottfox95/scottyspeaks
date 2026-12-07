@@ -17,7 +17,7 @@
     "openControlPanel": "Ouvrir le panneau de contrôle",
     "quit": "Quitter ScottySpeaks",
     "tooltip": "ScottySpeaks - Dictée vocale",
-    "recordingProblem": "⚠ Un enregistrement s'est arrêté. Ouvrir SS2"
+    "recordingProblem": "⚠ Un enregistrement s'est arrêté. Ouvrir ScottySpeaks"
   },
   "menu": {
     "appLabel": "ScottySpeaks",
@@ -1270,7 +1270,7 @@
     "trim": {
       "button": "Couper",
       "title": "Couper l’enregistrement",
-      "help": "Supprime la fin d’un enregistrement qui a continué après l’appel. SS2 repère l’endroit où la conversation s’est arrêtée.",
+      "help": "Supprime la fin d’un enregistrement qui a continué après l’appel. ScottySpeaks repère l’endroit où la conversation s’est arrêtée.",
       "analyzing": "Recherche de la fin de la conversation…",
       "length": "Durée de l’enregistrement : {{length}}.",
       "noSuggestions": "Aucun long silence détecté ; saisissez un moment de coupe.",
@@ -1422,8 +1422,8 @@
   "callAgent": {
     "tab": "Agents",
     "title": "Accès de l’agent à cet appel",
-    "help": "Partagez les notes enregistrées et les éléments de transcription. Gardez SS2 ouvert pendant la connexion de l’agent.",
-    "ready": "Prêt · gardez SS2 ouvert",
+    "help": "Partagez les notes enregistrées et les éléments de transcription. Gardez ScottySpeaks ouvert pendant la connexion de l’agent.",
+    "ready": "Prêt · gardez ScottySpeaks ouvert",
     "unavailable": "Connexion indisponible",
     "lastConnected": "Dernière requête d’agent : {{time}}",
     "notConnected": "Aucune requête d’agent pour le moment",
@@ -1437,7 +1437,7 @@
     "copied": "Copié",
     "filed": "Nouvelle copie Markdown enregistrée. Les fichiers existants et les notes sources restent inchangés.",
     "configure": "Configurer un agent",
-    "configHelp": "Copiez la configuration dans votre agent. Aucun réglage externe n’est modifié. Compatible avec Codex, Claude Code et les clients MCP via JSON. Actualisez après avoir déplacé SS2.",
+    "configHelp": "Copiez la configuration dans votre agent. Aucun réglage externe n’est modifié. Compatible avec Codex, Claude Code et les clients MCP via JSON. Actualisez après avoir déplacé ScottySpeaks.",
     "json": "JSON MCP",
     "codex": "Commande Codex",
     "claude": "Commande Claude Code",
@@ -1562,14 +1562,14 @@
     "delete": "Placer dans la corbeille",
     "permission": {
       "title": "L'autorisation d'enregistrement de l'écran est désactivée",
-      "body": "macOS a empêché SS2 de capturer l'écran. Ouvrez Réglages Système → Confidentialité et sécurité → Enregistrement de l'écran et de l'audio du système, activez SS2, puis relancez SS2.",
+      "body": "macOS a empêché ScottySpeaks de capturer l'écran. Ouvrez Réglages Système → Confidentialité et sécurité → Enregistrement de l'écran et de l'audio du système, activez ScottySpeaks, puis relancez ScottySpeaks.",
       "open": "Ouvrir Réglages Système",
       "retry": "Vérifier à nouveau"
     },
     "verifying": "Démarrage, vérification de l'enregistrement audio…",
     "stalled": "Le fichier ne grossit plus. Cet enregistrement n'est peut-être pas sauvegardé.",
-    "fellBack": "La fenêtre choisie n'était pas disponible ; SS2 enregistre l'écran où elle se trouvait.",
-    "windowNote": "Si la fenêtre est réduite, sur un autre Space ou fermée au démarrage, SS2 enregistre son écran à la place.",
+    "fellBack": "La fenêtre choisie n'était pas disponible ; ScottySpeaks enregistre l'écran où elle se trouvait.",
+    "windowNote": "Si la fenêtre est réduite, sur un autre Space ou fermée au démarrage, ScottySpeaks enregistre son écran à la place.",
     "demo": {
       "start": "Enregistrer une démo",
       "help": "Enregistre l'écran entier avec l'audio système et le micro, plus un enregistrement d'appel de secours. Si l'un échoue, l'autre continue.",
@@ -1584,23 +1584,23 @@
     "keepRecording": "Continuer l'enregistrement",
     "autoStopWarning": {
       "title": "L'enregistrement de l'appel va bientôt s'arrêter",
-      "body": "Aucune voix détectée. L'enregistrement s'arrête dans {{seconds}} secondes. Ouvrez SS2 pour continuer."
+      "body": "Aucune voix détectée. L'enregistrement s'arrête dans {{seconds}} secondes. Ouvrez ScottySpeaks pour continuer."
     },
     "autoStopped": {
       "title": "Enregistrement de l'appel arrêté",
-      "body": "SS2 n'a entendu aucune voix pendant {{minutes}} minutes et a arrêté l'enregistrement. L'audio est enregistré."
+      "body": "ScottySpeaks n'a entendu aucune voix pendant {{minutes}} minutes et a arrêté l'enregistrement. L'audio est enregistré."
     },
     "stalledCall": {
       "title": "L'enregistrement de l'appel n'est pas sauvegardé",
-      "body": "Le fichier d'enregistrement ne grossit plus. Vérifiez SS2 maintenant ; il faudra peut-être relancer un enregistrement."
+      "body": "Le fichier d'enregistrement ne grossit plus. Vérifiez ScottySpeaks maintenant ; il faudra peut-être relancer un enregistrement."
     },
     "stalledScreen": {
       "title": "L'enregistrement de l'écran n'est pas sauvegardé",
-      "body": "Le fichier d'enregistrement ne grossit plus. Vérifiez SS2 maintenant ; il faudra peut-être relancer un enregistrement."
+      "body": "Le fichier d'enregistrement ne grossit plus. Vérifiez ScottySpeaks maintenant ; il faudra peut-être relancer un enregistrement."
     },
     "fellBack": {
       "title": "Enregistrement de l'écran entier à la place",
-      "body": "La fenêtre choisie n'était pas disponible ; SS2 enregistre l'écran où elle se trouvait."
+      "body": "La fenêtre choisie n'était pas disponible ; ScottySpeaks enregistre l'écran où elle se trouvait."
     },
     "limit": {
       "title": "Enregistrement de l'appel arrêté",
@@ -1633,12 +1633,12 @@
   },
   "updaterNotice": {
     "updated": {
-      "title": "SS2 mis à jour vers {{version}}",
+      "title": "ScottySpeaks mis à jour vers {{version}}",
       "body": "Vous utilisiez la {{previous}}."
     },
     "ready": {
-      "title": "SS2 {{version}} est prêt",
-      "body": "Il s'installera à la prochaine fermeture de SS2, ou maintenant depuis les Réglages."
+      "title": "ScottySpeaks {{version}} est prêt",
+      "body": "Il s'installera à la prochaine fermeture de ScottySpeaks, ou maintenant depuis les Réglages."
     }
   },
   "pasteLast": {
@@ -1683,10 +1683,145 @@
     "words_other": "{{count}} mots.",
     "pasteAgain": "{{hotkey}} le recolle.",
     "clipboardTitle": "C'est dans votre presse-papiers.",
-    "clipboardBody": "SS2 n'a pas pu coller dans {{app}} ({{reason}}). Appuyez sur ⌘V à l'endroit voulu.",
-    "clipboardBodyNoApp": "SS2 n'a pas pu coller ({{reason}}). Appuyez sur ⌘V à l'endroit voulu.",
+    "clipboardBody": "ScottySpeaks n'a pas pu coller dans {{app}} ({{reason}}). Appuyez sur ⌘V à l'endroit voulu.",
+    "clipboardBodyNoApp": "ScottySpeaks n'a pas pu coller ({{reason}}). Appuyez sur ⌘V à l'endroit voulu.",
     "manualTitle": "Non collé.",
-    "manualBody": "SS2 n'a pas pu coller ({{reason}}). Votre texte est enregistré dans l'historique.",
+    "manualBody": "ScottySpeaks n'a pas pu coller ({{reason}}). Votre texte est enregistré dans l'historique.",
     "cancelledBody": "Annulé. Rien n'a été collé."
+  },
+  "ss3": {
+    "onboarding": {
+      "stepOf": "Étape {{current}} sur {{total}}",
+      "openSettings": "Ouvrir les Réglages",
+      "continueAnyway": "Continuer quand même",
+      "welcome": {
+        "title": "Parlez naturellement. Il tape pour vous.",
+        "subtitle": "Dans n'importe quelle app, en privé, sur votre Mac.",
+        "private": "Pas de compte, pas de cloud, pas de clés.",
+        "cta": "Commencer",
+        "gift": "Un cadeau de Scott",
+        "unsupportedTitle": "Ce Mac ne peut pas exécuter ScottySpeaks",
+        "problems": {
+          "not-mac": "ScottySpeaks fonctionne uniquement sur Mac.",
+          "intel": "Il faut un Mac avec puce Apple (M1 ou plus récent). Ce Mac a un processeur Intel.",
+          "old-macos": "Il faut macOS 14 Sonoma ou plus récent. Mettez à jour dans Réglages Système → Général → Mise à jour de logiciels.",
+          "low-disk": "Il faut environ 1,5 Go d'espace libre pour le modèle vocal. Ce Mac a {{free}} Go libres."
+        }
+      },
+      "model": {
+        "downloading": "Téléchargement du modèle vocal… {{percent}} %",
+        "preparing": "Préparation (une seule fois, environ 15 secondes)…",
+        "error": "Le modèle vocal ne s'est pas téléchargé. Vérifiez votre connexion.",
+        "retry": "Réessayer",
+        "secondsLeft_one": "Environ {{count}} seconde restante",
+        "secondsLeft_other": "Environ {{count}} secondes restantes",
+        "minutesLeft_one": "Environ {{count}} minute restante",
+        "minutesLeft_other": "Environ {{count}} minutes restantes"
+      },
+      "microphone": {
+        "title": "Pour qu'il vous entende",
+        "body": "ScottySpeaks n'écoute que pendant que vous maintenez la touche de dictée.",
+        "allow": "Autoriser le micro",
+        "level": "Niveau du micro",
+        "sayHello": "Dites quelques mots pour tester.",
+        "heard": "Entendu",
+        "heardBody": "Votre micro fonctionne.",
+        "picker": "Micro",
+        "systemDefault": "Par défaut du système",
+        "deniedTitle": "L'accès au micro est désactivé",
+        "deniedBody": "Activez ScottySpeaks dans Confidentialité et sécurité → Micro, puis revenez ici.",
+        "noDeviceTitle": "Aucun micro trouvé",
+        "noDeviceBody": "Branchez un micro ou un casque. Cet écran le détecte tout de suite.",
+        "silentTitle": "Le micro ne capte rien",
+        "silentBody": "Il est peut-être coupé, ou un autre micro est utilisé. Choisissez-en un autre ci-dessus ou vérifiez les réglages Son.",
+        "errorTitle": "Le micro n'a pas pu démarrer",
+        "errorBody": "Une autre app l'utilise peut-être. Fermez-la ou choisissez un autre micro, puis réessayez.",
+        "openSound": "Ouvrir les réglages Son"
+      },
+      "accessibility": {
+        "title": "Pour qu'il tape pour vous",
+        "body": "macOS vous demande une seule fois l'autorisation, pour que ScottySpeaks puisse placer vos mots là où se trouve le curseur.",
+        "open": "Ouvrir les réglages d'Accessibilité",
+        "openAgain": "Rouvrir",
+        "waiting": "Activez l'interrupteur à côté de ScottySpeaks. Cet écran continue tout seul.",
+        "granted": "C'est fait. ScottySpeaks peut taper pour vous.",
+        "skip": "Passer : copier dans le presse-papiers à la place",
+        "guideTitle": "Activez ScottySpeaks",
+        "guideBody": "Dans la liste, activez l'interrupteur à côté de ScottySpeaks. C'est tout."
+      },
+      "try": {
+        "title": "Essayez",
+        "instruction": "Cliquez dans la zone, maintenez {{key}} et dites :",
+        "phrase": "Rappelle-moi d'envoyer les photos demain.",
+        "placeholder": "Vos mots arrivent ici.",
+        "fieldLabel": "Zone d'essai",
+        "success": "Ça marche. Il tape comme ça dans toutes les apps.",
+        "heard": "Entendu :",
+        "polished": "Peaufiné :",
+        "notYet": "Ce n'est pas arrivé ici. Cliquez dans la zone, maintenez la touche et réessayez.",
+        "clipboardMode": "La saisie est désactivée, donc chaque dictée va dans le presse-papiers. Appuyez sur ⌘V pour la coller.",
+        "changeShortcut": "Changer le raccourci"
+      },
+      "done": {
+        "title": "C'est prêt",
+        "body": "Il vit dans votre barre des menus. Maintenez {{key}} n'importe où pour dicter.",
+        "openAtLogin": "Ouvrir à la connexion",
+        "polishDownloading": "Le peaufinage (ponctuation et mise en forme plus nettes) se télécharge en arrière-plan et s'active tout seul une fois prêt. En attendant, vous avez une dictée simple.",
+        "polishOffMemory": "Ce Mac a 8 Go de mémoire, donc ScottySpeaks utilise le nettoyage rapide intégré au lieu du modèle de peaufinage plus lourd.",
+        "polishOffDisk": "Il n'y a pas assez d'espace libre pour le modèle de peaufinage (environ 5 Go), donc ScottySpeaks utilise pour l'instant le nettoyage rapide intégré.",
+        "cta": "Commencer à dicter"
+      }
+    },
+    "permissions": {
+      "states": {
+        "granted": "Activé",
+        "denied": "Désactivé",
+        "not-asked": "Non configuré",
+        "restricted": "Bloqué par votre organisation",
+        "needs-restart": "Redémarrez pour terminer"
+      },
+      "allow": "Autoriser",
+      "fix": "Corriger",
+      "fixTyping": "Activer la saisie",
+      "microphone": {
+        "title": "Micro",
+        "why": "Vous entend pendant que vous maintenez la touche de dictée."
+      },
+      "accessibility": {
+        "title": "Accessibilité",
+        "why": "Tape vos mots dans l'app que vous utilisez."
+      },
+      "screen": {
+        "title": "Enregistrement de l'écran et de l'audio système",
+        "why": "Demandé la première fois que vous enregistrez un appel ou l'écran."
+      },
+      "diagnosticsHint": "Quelque chose ne marche pas ? Copiez un rapport à envoyer à Scott. Il ne contient ni dictées ni audio.",
+      "copyDiagnostics": "Copier le diagnostic",
+      "copied": "Copié"
+    },
+    "advanced": {
+      "title": "Avancé",
+      "description": "Affiche les notes d'appel, l'enregistrement d'écran, les notes personnelles, la lecture à voix haute, le choix du moteur et du modèle, l'éditeur de prompts et les fournisseurs cloud."
+    },
+    "polish": {
+      "readyTitle": "Le peaufinage est activé",
+      "readyBody": "Vos dictées ont désormais une ponctuation et une mise en forme plus nettes."
+    },
+    "updater": {
+      "notConfigured": "Les mises à jour automatiques sont désactivées dans cette version. Elles s'activent dès que ScottySpeaks est signé avec l'Apple Developer ID de Scott.",
+      "installFailedTitle": "La mise à jour ne s'est pas installée",
+      "installFailed": "ScottySpeaks {{version}} ne s'est pas installé, vous restez donc sur cette version. Réessayez depuis la barre des menus."
+    },
+    "moveToApplications": {
+      "message": "Déplacer ScottySpeaks dans le dossier Applications ?",
+      "detail": "Il doit être dans Applications pour se mettre à jour et garder ses autorisations.",
+      "move": "Déplacer dans Applications",
+      "notNow": "Pas maintenant"
+    },
+    "tray": {
+      "permissionMissing": "⚠ ScottySpeaks a besoin d'une autorisation : corriger",
+      "updateReady": "Mise à jour prête : redémarrer pour passer à {{version}}",
+      "updateFailed": "⚠ Mise à jour non installée : détails"
+    }
   }
 }

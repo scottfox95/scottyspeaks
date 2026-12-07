@@ -12,15 +12,41 @@ class TrayManager {
     this.windowManager = null;
     this.attachedControlPanels = new WeakSet();
     this.recordingAlert = false;
+    this.permissionMissing = [];
+    this.onPermissionFix = null;
+    this.updateState = null;
+    this.onInstallUpdate = null;
   }
 
   // A recording stopped or failed without being asked to. The menu-bar icon
   // carries a warning until the alert is acknowledged in the control panel.
   setRecordingAlert(active) {
     this.recordingAlert = !!active;
-    if (!this.tray) return;
-    if (process.platform === "darwin") this.tray.setTitle(this.recordingAlert ? "⚠" : "");
+    this._refreshTitle();
     this.updateTrayMenu();
+  }
+
+  // Microphone or Accessibility missing after onboarding: warning icon plus a
+  // menu item that opens the fix.
+  setPermissionWarning(missing, onFix) {
+    this.permissionMissing = Array.isArray(missing) ? missing : [];
+    if (onFix) this.onPermissionFix = onFix;
+    this._refreshTitle();
+    this.updateTrayMenu();
+  }
+
+  // { version } when an update is downloaded and verified; null otherwise.
+  // { error } shows the last install failure instead of hiding it in a log.
+  setUpdateState(state, onInstall) {
+    this.updateState = state || null;
+    if (onInstall) this.onInstallUpdate = onInstall;
+    this.updateTrayMenu();
+  }
+
+  _refreshTitle() {
+    if (!this.tray || process.platform !== "darwin") return;
+    const warn = this.recordingAlert || (this.permissionMissing || []).length > 0;
+    this.tray.setTitle(warn ? "⚠" : "");
   }
 
   setWindows(mainWindow, controlPanelWindow) {
@@ -131,7 +157,7 @@ class TrayManager {
       }
 
       this.updateTrayMenu();
-      if (this.recordingAlert) this.setRecordingAlert(true);
+      this._refreshTitle();
       this.setupTrayEventHandlers();
     } catch (error) {
       debugLogger.error("Error creating tray icon", { error: error.message }, "tray");
@@ -253,8 +279,41 @@ class TrayManager {
         ]
       : [];
 
+    const permissionItems = (this.permissionMissing || []).length
+      ? [
+          {
+            label: i18nMain.t("ss3.tray.permissionMissing"),
+            click: async () => {
+              if (this.onPermissionFix) await this.onPermissionFix(this.permissionMissing);
+              else await this.showControlPanelFromTray();
+            },
+          },
+          { type: "separator" },
+        ]
+      : [];
+
+    const update = this.updateState;
+    const updateItems = update
+      ? [
+          update.error
+            ? {
+                label: i18nMain.t("ss3.tray.updateFailed"),
+                click: async () => {
+                  await this.showControlPanelFromTray();
+                },
+              }
+            : {
+                label: i18nMain.t("ss3.tray.updateReady", { version: update.version }),
+                click: () => this.onInstallUpdate?.(),
+              },
+          { type: "separator" },
+        ]
+      : [];
+
     return [
+      ...updateItems,
       ...alertItems,
+      ...permissionItems,
       {
         label: dictationVisible
           ? i18nMain.t("tray.toggleDictation.hide")

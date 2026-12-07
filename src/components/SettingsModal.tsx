@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Sliders, Mic, Brain, Wrench, Keyboard, Shield } from "lucide-react";
 import SidebarModal, { SidebarItem } from "./ui/SidebarModal";
 import SettingsPage, { SettingsSectionType } from "./SettingsPage";
+import { useAppMode } from "../hooks/useAppMode";
 
 export type { SettingsSectionType };
 
@@ -25,8 +26,9 @@ interface SettingsModalProps {
 
 export default function SettingsModal({ open, onOpenChange, initialSection }: SettingsModalProps) {
   const { t } = useTranslation();
+  const { advanced } = useAppMode();
   const sidebarItems: SidebarItem<SettingsSectionType>[] = useMemo(
-    () => [
+    () => ([
       {
         id: "general",
         label: t("settingsModal.sections.general.label"),
@@ -69,8 +71,12 @@ export default function SettingsModal({ open, onOpenChange, initialSection }: Se
         description: t("settingsModal.sections.system.description"),
         group: t("settingsModal.groups.system"),
       },
-    ],
-    [t]
+    ] as SidebarItem<SettingsSectionType>[]).filter(
+      // Engine and compute pickers, models, the prompt editor and cloud
+      // providers and keys are Advanced only.
+      (item) => advanced || (item.id !== "transcription" && item.id !== "intelligence")
+    ),
+    [t, advanced]
   );
 
   const [activeSection, setActiveSection] = React.useState<SettingsSectionType>("general");
@@ -87,7 +93,13 @@ export default function SettingsModal({ open, onOpenChange, initialSection }: Se
         ? (resolved as SettingsSectionType)
         : "general"
     );
-  }, [open, initialSection, sidebarItems]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialSection]);
+
+  // Turning Advanced off while on an Advanced-only section goes back to General.
+  useEffect(() => {
+    if (!sidebarItems.some((item) => item.id === activeSection)) setActiveSection("general");
+  }, [sidebarItems, activeSection]);
 
   return (
     <SidebarModal<SettingsSectionType>

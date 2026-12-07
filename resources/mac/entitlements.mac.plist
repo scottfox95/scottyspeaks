@@ -2,19 +2,25 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <!-- Required for Electron apps -->
-    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
-    <true/>
+    <!-- The main ScottySpeaks executable (hardened runtime). -->
 
     <!-- Required for Electron's V8 JavaScript engine -->
     <key>com.apple.security.cs.allow-jit</key>
     <true/>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
 
-    <!-- Allow loading Electron Framework signed by a different Team ID -->
+    <!--
+      Kept for the first Developer ID build. Once every Mach-O in the bundle is
+      signed with the same Team ID (electron-builder re-signs Electron, the
+      Swift helpers, llama-server and its dylibs, sherpa-onnx, ffmpeg and
+      better-sqlite3), try removing this and re-running notarization and the
+      launch test. See docs/ss3/M1-release-checklist.md.
+    -->
     <key>com.apple.security.cs.disable-library-validation</key>
     <true/>
 
-    <!-- Audio input for microphone recording -->
+    <!-- Microphone for dictation -->
     <key>com.apple.security.device.audio-input</key>
     <true/>
 </dict>

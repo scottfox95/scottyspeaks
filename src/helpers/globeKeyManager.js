@@ -208,6 +208,36 @@ class GlobeKeyManager extends EventEmitter {
     });
   }
 
+  /**
+   * Called by the permission service the moment Accessibility is granted.
+   * Without Accessibility the event tap fails, the listener reports it and
+   * exits, and the close handler deliberately doesn't retry, so the Globe/fn
+   * key stayed dead until relaunch (SS3 bug 2). A grant is the one thing that
+   * changes the outcome, so clear the failure state and start fresh.
+   * Returns true when a new listener was started.
+   */
+  restartAfterPermissionGrant() {
+    if (!this.isSupported) return false;
+    if (this.process && !this.hasReportedError) return false; // already healthy
+    debugLogger.info("[GlobeKeyManager] Accessibility granted; restarting listener");
+    if (this._restartTimer) {
+      clearTimeout(this._restartTimer);
+      this._restartTimer = null;
+    }
+    if (this.process) {
+      const stale = this.process;
+      this.process = null;
+      try {
+        stale.kill();
+      } catch {}
+    }
+    this.hasReportedError = false;
+    this._restartCount = 0;
+    this._isStopping = false;
+    this.start();
+    return !!this.process;
+  }
+
   stop() {
     this._isStopping = true;
     if (this._restartTimer) {

@@ -10,6 +10,8 @@ interface UpdateStatus {
   updateAvailable: boolean;
   updateDownloaded: boolean;
   isDevelopment: boolean;
+  updatesConfigured?: boolean;
+  lastError?: string | null;
 }
 
 interface UpdateInfo {

@@ -51,6 +51,7 @@ function registerCallAgentHandlers({
   meetingStore,
   localSpeech,
   bridgeFactory = (options) => new CallAgentBridge(options),
+  isAdvanced = () => true,
 }) {
   const root = path.join(app.getPath("userData"), "call-agents");
   const unavailable = () => ({
@@ -73,17 +74,26 @@ function registerCallAgentHandlers({
     store.deleteCall(callId);
     void localSpeech?.releaseOwner("agent:" + callId).catch(() => {});
   };
-  const startup = Promise.resolve()
-    .then(() => bridge.start())
-    .catch(async () => {
-      const failed = bridge;
-      bridge = unavailable();
-      try {
-        await failed.close();
-      } catch {
-        /* Keep the unavailable service safe to close. */
-      }
-    });
+  // The call-agent socket is an Advanced feature: on a new install (Advanced
+  // off) it isn't started at all. startBridge() runs once, when Advanced is on
+  // at boot or the switch is turned on later.
+  let startup = null;
+  const startBridge = () => {
+    if (startup) return startup;
+    startup = Promise.resolve()
+      .then(() => bridge.start())
+      .catch(async () => {
+        const failed = bridge;
+        bridge = unavailable();
+        try {
+          await failed.close();
+        } catch {
+          /* Keep the unavailable service safe to close. */
+        }
+      });
+    return startup;
+  };
+  if (isAdvanced()) startBridge();
   const state = (callId) => {
     let shared = false;
     try {
@@ -182,7 +192,10 @@ function registerCallAgentHandlers({
     get bridge() {
       return bridge;
     },
-    startup,
+    get startup() {
+      return startup || Promise.resolve();
+    },
+    startBridge,
   };
 }
 module.exports = { registerCallAgentHandlers, configuration, handoff, draftMarkdown };

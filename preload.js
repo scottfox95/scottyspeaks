@@ -265,6 +265,31 @@ contextBridge.exposeInMainWorld("electronAPI", {
 
   // Clipboard functions
   checkAccessibilityPermission: () => ipcRenderer.invoke("check-accessibility-permission"),
+  // SS3 permission service (main process is the source of truth; no cache here).
+  permissionsGet: () => ipcRenderer.invoke("permissions:get"),
+  permissionsRefresh: () => ipcRenderer.invoke("permissions:refresh"),
+  permissionsRequest: (kind) => ipcRenderer.invoke("permissions:request", kind),
+  permissionsOpenSettings: (kind) => ipcRenderer.invoke("permissions:open-settings", kind),
+  permissionsPoll: (enabled) => ipcRenderer.invoke("permissions:poll", !!enabled),
+  permissionsGuide: (show) => ipcRenderer.invoke("permissions:guide", !!show),
+  onPermissionsChanged: registerListener("permissions-changed", (callback) => (_event, state) => callback(state)),
+  // App mode: Advanced switch + onboarding progress.
+  appModeGet: () => ipcRenderer.invoke("app-mode:get"),
+  appModeSetAdvanced: (enabled) => ipcRenderer.invoke("app-mode:set-advanced", !!enabled),
+  appModeOnboardingStep: (step, extra) => ipcRenderer.invoke("app-mode:onboarding-step", step, extra || {}),
+  appModeCompleteOnboarding: () => ipcRenderer.invoke("app-mode:complete-onboarding"),
+  onAppModeChanged: registerListener("app-mode-changed", (callback) => (_event, state) => callback(state)),
+  // Onboarding support.
+  macCheck: () => ipcRenderer.invoke("system:mac-check"),
+  speechModelStart: () => ipcRenderer.invoke("speech-model:start"),
+  speechModelStatus: () => ipcRenderer.invoke("speech-model:status"),
+  loginItemGet: () => ipcRenderer.invoke("login-item:get"),
+  loginItemSet: (enabled) => ipcRenderer.invoke("login-item:set", !!enabled),
+  showOverlay: () => ipcRenderer.invoke("overlay:show"),
+  reportDictationOutcome: (payload) => ipcRenderer.send("dictation-outcome", payload),
+  onDictationOutcome: registerListener("dictation-outcome", (callback) => (_event, payload) => callback(payload)),
+  copyDiagnostics: () => ipcRenderer.invoke("diagnostics:copy"),
+  onNavigateToSettings: registerListener("navigate-to-settings", (callback) => (_event, section) => callback(section)),
   readClipboard: () => ipcRenderer.invoke("read-clipboard"),
   writeClipboard: (text) => ipcRenderer.invoke("write-clipboard", text),
   checkPasteTools: () => ipcRenderer.invoke("check-paste-tools"),
