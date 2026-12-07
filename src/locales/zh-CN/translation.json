@@ -1734,6 +1734,8 @@
         "noDeviceBody": "请连接麦克风或耳机。此页面会立即检测到。",
         "silentTitle": "麦克风没有收到声音",
         "silentBody": "它可能已静音，或者正在使用另一个麦克风。请在上方选择其他麦克风，或检查声音设置。",
+        "errorTitle": "麦克风无法启动",
+        "errorBody": "可能有其他 App 正在使用它。请关闭该 App 或选择其他麦克风，然后重试。",
         "openSound": "打开声音设置"
       },
       "accessibility": {

@@ -1734,6 +1734,8 @@
         "noDeviceBody": "Branchez un micro ou un casque. Cet écran le détecte tout de suite.",
         "silentTitle": "Le micro ne capte rien",
         "silentBody": "Il est peut-être coupé, ou un autre micro est utilisé. Choisissez-en un autre ci-dessus ou vérifiez les réglages Son.",
+        "errorTitle": "Le micro n'a pas pu démarrer",
+        "errorBody": "Une autre app l'utilise peut-être. Fermez-la ou choisissez un autre micro, puis réessayez.",
         "openSound": "Ouvrir les réglages Son"
       },
       "accessibility": {

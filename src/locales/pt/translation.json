@@ -1734,6 +1734,8 @@
         "noDeviceBody": "Conecte um microfone ou fone com microfone. Esta tela percebe na hora.",
         "silentTitle": "O microfone não está captando nada",
         "silentBody": "Ele pode estar mudo, ou outro microfone pode estar em uso. Escolha outro acima ou verifique os ajustes de Som.",
+        "errorTitle": "O microfone não iniciou",
+        "errorBody": "Outro app pode estar usando o microfone. Feche esse app ou escolha outro microfone e tente de novo.",
         "openSound": "Abrir ajustes de Som"
       },
       "accessibility": {

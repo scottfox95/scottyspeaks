@@ -1734,6 +1734,8 @@
         "noDeviceBody": "Conecta un micrófono o auriculares. Esta pantalla lo detecta al instante.",
         "silentTitle": "El micrófono no capta nada",
         "silentBody": "Puede estar silenciado o estar en uso otro micrófono. Elige otro arriba o revisa los ajustes de sonido.",
+        "errorTitle": "El micrófono no pudo iniciarse",
+        "errorBody": "Puede que otra app lo esté usando. Ciérrala o elige otro micrófono y vuelve a intentarlo.",
         "openSound": "Abrir ajustes de sonido"
       },
       "accessibility": {

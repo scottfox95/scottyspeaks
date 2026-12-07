@@ -1734,6 +1734,8 @@
         "noDeviceBody": "請連接麥克風或耳機。此畫面會立即偵測到。",
         "silentTitle": "麥克風沒有收到聲音",
         "silentBody": "它可能已靜音，或正在使用另一個麥克風。請在上方選擇其他麥克風，或檢查聲音設定。",
+        "errorTitle": "麥克風無法啟動",
+        "errorBody": "可能有其他 App 正在使用它。請關閉該 App 或選擇其他麥克風，然後重試。",
         "openSound": "打開聲音設定"
       },
       "accessibility": {

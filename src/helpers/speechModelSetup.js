@@ -59,10 +59,19 @@ class SpeechModelSetup {
     this.samples = [];
     Promise.resolve()
       .then(() => this.parakeetManager.downloadParakeetModel(this.modelName))
-      .then(() => {
+      .then(async () => {
         // Download done; warm the engine so the first dictation is instant
-        // (this is also the one-time Neural Engine compile).
-        if (this.server.isCoreml?.()) this.server.provisionCoreml(this.modelName);
+        // (this is also the one-time Neural Engine compile). Wait for it, so
+        // a failed preparation shows as an error with "Try again", not as
+        // "Getting ready" forever.
+        const server = this.server;
+        if (server.isCoreml?.()) {
+          server.provisionCoreml(this.modelName);
+          await server._coremlProvisioning;
+          if (!server.coremlServer?.ready) {
+            throw new Error(server._coremlLastError || "The speech model couldn't be prepared");
+          }
+        }
         this.done = true;
       })
       .catch((err) => {

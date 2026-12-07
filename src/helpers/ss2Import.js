@@ -43,15 +43,35 @@ function exists(p) {
  * Decides whether to import. Pure: everything it needs is passed in.
  * Returns { import: boolean, reason }.
  */
-function shouldImport({ legacyDir, targetDir, alreadyImported }) {
+function shouldImport({ legacyDir, targetDir, alreadyImported, targetHistoryEmpty = () => false }) {
   if (alreadyImported) return { import: false, reason: "already-imported" };
   if (!legacyDir || !exists(path.join(legacyDir, DB_FILE)))
     return { import: false, reason: "no-ss2-data" };
   if (path.resolve(legacyDir) === path.resolve(targetDir))
     return { import: false, reason: "same-folder" };
-  // Never overwrite SS3 history that already exists.
-  if (exists(path.join(targetDir, DB_FILE))) return { import: false, reason: "target-has-data" };
+  // Never overwrite SS3 history that already exists. An SS3 database with no
+  // transcriptions (left by a launch after a failed import) may be replaced,
+  // so a failed history copy is retried on the next launch.
+  const dbTarget = path.join(targetDir, DB_FILE);
+  if (exists(dbTarget)) {
+    let empty = false;
+    try {
+      empty = targetHistoryEmpty(dbTarget) === true;
+    } catch {}
+    if (!empty) return { import: false, reason: "target-has-data" };
+    return { import: true, reason: "retry-empty-target" };
+  }
   return { import: true, reason: "ok" };
+}
+
+/** True when an SS3 database has no transcriptions. Unknown counts as not empty. */
+function historyIsEmpty(dbPath, Database) {
+  const db = new Database(dbPath, { readonly: true, fileMustExist: true });
+  try {
+    return db.prepare("SELECT COUNT(*) AS n FROM transcriptions").get().n === 0;
+  } finally {
+    db.close();
+  }
 }
 
 async function backupDatabase(source, destination, Database) {
@@ -79,6 +99,10 @@ async function importFromSS2({ legacyDir, targetDir, Database, log = () => {} })
   try {
     fs.rmSync(dbTemp, { force: true });
     await backupDatabase(path.join(legacyDir, DB_FILE), dbTemp, Database);
+    // Replacing an empty SS3 database: drop its WAL files so they can't be
+    // replayed onto the imported history.
+    fs.rmSync(`${dbTarget}-wal`, { force: true });
+    fs.rmSync(`${dbTarget}-shm`, { force: true });
     fs.renameSync(dbTemp, dbTarget);
     copied.push(DB_FILE);
   } catch (error) {
@@ -103,4 +127,4 @@ async function importFromSS2({ legacyDir, targetDir, Database, log = () => {} })
   return { copied, failed };
 }
 
-module.exports = { shouldImport, importFromSS2, COPY_ITEMS, DB_FILE };
+module.exports = { shouldImport, importFromSS2, historyIsEmpty, COPY_ITEMS, DB_FILE };

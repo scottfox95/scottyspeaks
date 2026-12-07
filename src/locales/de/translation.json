@@ -1734,6 +1734,8 @@
         "noDeviceBody": "Schließe ein Mikrofon oder Headset an. Dieser Bildschirm bemerkt es sofort.",
         "silentTitle": "Das Mikrofon nimmt nichts auf",
         "silentBody": "Es ist vielleicht stummgeschaltet, oder ein anderes Mikrofon ist aktiv. Wähle oben ein anderes oder prüfe die Toneinstellungen.",
+        "errorTitle": "Das Mikrofon konnte nicht starten",
+        "errorBody": "Vielleicht nutzt es eine andere App. Schließe diese App oder wähle ein anderes Mikrofon und versuche es erneut.",
         "openSound": "Toneinstellungen öffnen"
       },
       "accessibility": {

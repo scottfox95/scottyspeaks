@@ -219,6 +219,26 @@ test("ss2Import: a failed database backup leaves no half-written history and the
   assert.ok(result.copied.includes(".env"));
 });
 
+test("ss2Import: an empty SS3 database (left after a failed import) is retried and replaced", async () => {
+  const legacy = tmp();
+  const target = tmp();
+  fs.writeFileSync(path.join(legacy, DB_FILE), "history");
+  fs.writeFileSync(path.join(target, DB_FILE), "empty");
+  fs.writeFileSync(path.join(target, `${DB_FILE}-wal`), "stale");
+  assert.equal(shouldImport({ legacyDir: legacy, targetDir: target, targetHistoryEmpty: () => false }).import, false);
+  assert.equal(
+    shouldImport({ legacyDir: legacy, targetDir: target, targetHistoryEmpty: () => { throw new Error("locked"); } }).import,
+    false,
+    "an unreadable target counts as having history"
+  );
+  const retry = shouldImport({ legacyDir: legacy, targetDir: target, targetHistoryEmpty: () => true });
+  assert.deepEqual(retry, { import: true, reason: "retry-empty-target" });
+  const result = await importFromSS2({ legacyDir: legacy, targetDir: target, Database: FakeDatabase });
+  assert.ok(result.copied.includes(DB_FILE));
+  assert.equal(fs.readFileSync(path.join(target, DB_FILE), "utf8"), "history");
+  assert.equal(fs.existsSync(path.join(target, `${DB_FILE}-wal`)), false);
+});
+
 // ---------------------------------------------------------------- macCheck
 const mac = (over = {}) =>
   assessMac({ platform: "darwin", arch: "arm64", darwinRelease: "25.6.0", totalMemBytes: 32 * GB, freeDiskBytes: 200 * GB, ...over });
@@ -266,11 +286,17 @@ test("speechModelSetup: downloads CoreML, reports real progress, then prepares a
   const modelDir = tmp();
   let downloaded = false;
   let provisioned = 0;
+  let finishPrep;
   const server = {
     coremlServer: { ready: false, getModelDir: () => modelDir },
     isCoreml: () => true,
     isModelDownloaded: () => downloaded,
-    provisionCoreml: () => provisioned++,
+    provisionCoreml() {
+      provisioned++;
+      this._coremlProvisioning = new Promise((r) => (finishPrep = r)).then(() => {
+        this.coremlServer.ready = true;
+      });
+    },
   };
   let release;
   const gate = new Promise((r) => (release = r));
@@ -294,8 +320,33 @@ test("speechModelSetup: downloads CoreML, reports real progress, then prepares a
   await new Promise((r) => setImmediate(r));
   assert.equal(provisioned, 1, "the Neural Engine compile starts right after the download");
   assert.equal(setup.status().state, "preparing");
-  server.coremlServer.ready = true;
+  finishPrep();
+  await new Promise((r) => setImmediate(r));
   assert.deepEqual(setup.status(), { state: "ready", percent: 100 });
+  assert.equal(setup.done, true);
+});
+
+test("speechModelSetup: a failed Neural Engine preparation is an error that can be retried", async () => {
+  const server = {
+    coremlServer: { ready: false, getModelDir: () => tmp() },
+    isCoreml: () => true,
+    isModelDownloaded: () => true,
+    provisionCoreml() {
+      this._coremlLastError = "compile failed";
+      this._coremlProvisioning = Promise.resolve();
+    },
+  };
+  let attempts = 0;
+  const setup = new SpeechModelSetup({
+    parakeetManager: { serverManager: server, downloadParakeetModel: async () => attempts++ },
+  });
+  setup.start();
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(setup.status(), { state: "error", error: "compile failed", percent: 0 });
+  setup.start();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(attempts, 2, "Try again starts over");
 });
 
 test("speechModelSetup: a failed download says so and can be retried", async () => {

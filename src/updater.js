@@ -175,24 +175,50 @@ exit 0
 SWAPEOF
 chmod 700 "$SWAP"
 
+# Restore and cleanup need the same rights the swap had.
+RESTORE=$(mktemp -t scottyspeaks-restore)
+cat > "$RESTORE" <<'RESTOREEOF'
+#!/bin/bash
+set -u
+TARGET="$1"; OLD="$TARGET.old-update"; FAILED="$TARGET.failed-update"
+rm -rf "$FAILED"
+mv "$TARGET" "$FAILED" || exit 20
+if ! mv "$OLD" "$TARGET"; then mv "$FAILED" "$TARGET"; exit 21; fi
+rm -rf "$FAILED"
+exit 0
+RESTOREEOF
+CLEANUP=$(mktemp -t scottyspeaks-cleanup)
+printf '#!/bin/bash\\nrm -rf "$1.old-update"\\n' > "$CLEANUP"
+chmod 700 "$RESTORE" "$CLEANUP"
+
 PARENT=$(dirname "$TARGET")
-if [ -w "$PARENT" ] && [ -w "$TARGET" ]; then
-  /bin/bash "$SWAP" "$TARGET" "$STAGED"; CODE=$?
-else
-  # Not writable by this user: the standard macOS administrator prompt.
-  /usr/bin/osascript - "$SWAP" "$TARGET" "$STAGED" <<'ASEOF'
+ELEVATED=0
+if [ ! -w "$PARENT" ] || [ ! -w "$TARGET" ]; then ELEVATED=1; fi
+# run_step <script> <args...>: as this user, or through the standard macOS
+# administrator prompt when the app folder isn't writable by this user.
+run_step() {
+  if [ "$ELEVATED" = "0" ]; then
+    /bin/bash "$@"
+  else
+    /usr/bin/osascript - "$@" <<'ASEOF'
 on run argv
-  do shell script "/bin/bash " & quoted form of item 1 of argv & " " & quoted form of item 2 of argv & " " & quoted form of item 3 of argv with administrator privileges
+  set cmd to "/bin/bash"
+  repeat with a in argv
+    set cmd to cmd & " " & quoted form of (a as text)
+  end repeat
+  do shell script cmd with administrator privileges
 end run
 ASEOF
-  CODE=$?
-fi
+  fi
+}
+run_step "$SWAP" "$TARGET" "$STAGED"; CODE=$?
 rm -f "$SWAP"
 OLD="$TARGET.old-update"
 
 if [ "$CODE" != "0" ]; then
   echo "swap failed ($CODE)"
   result failed "swap-$CODE"
+  rm -f "$RESTORE" "$CLEANUP"
   ${relaunch ? 'open "$TARGET"' : ":"}
   exit 1
 fi
@@ -204,24 +230,22 @@ ${
     ? `open "$TARGET"
 for i in $(seq 1 ${CONFIRM_TIMEOUT_S * 2}); do [ -f "$CONFIRM" ] && break; sleep 0.5; done
 if [ -f "$CONFIRM" ]; then
-  rm -rf "$OLD" 2>/dev/null || true
+  run_step "$CLEANUP" "$TARGET" || true
   result ok ""
 else
   echo "new version did not confirm; restoring the previous app"
   pkill -f "$TARGET/Contents/MacOS/" 2>/dev/null; sleep 1
-  FAILED="$TARGET.failed-update"
-  rm -rf "$FAILED"
-  if mv "$TARGET" "$FAILED" 2>/dev/null && mv "$OLD" "$TARGET" 2>/dev/null; then
-    rm -rf "$FAILED"
+  if run_step "$RESTORE" "$TARGET"; then
     result restored "not-confirmed"
   else
     result failed "restore-failed"
   fi
   open "$TARGET"
 fi`
-    : `rm -rf "$OLD" 2>/dev/null || true
+    : `run_step "$CLEANUP" "$TARGET" || true
 result installed ""`
 }
+rm -f "$RESTORE" "$CLEANUP"
 rm -f "$0"
 `;
 }

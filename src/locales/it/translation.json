@@ -1734,6 +1734,8 @@
         "noDeviceBody": "Collega un microfono o delle cuffie. Questa schermata se ne accorge subito.",
         "silentTitle": "Il microfono non capta nulla",
         "silentBody": "Potrebbe essere silenziato o potrebbe essere in uso un altro microfono. Scegline un altro qui sopra o controlla le impostazioni Suono.",
+        "errorTitle": "Il microfono non si è avviato",
+        "errorBody": "Forse lo sta usando un'altra app. Chiudila o scegli un altro microfono, poi riprova.",
         "openSound": "Apri impostazioni Suono"
       },
       "accessibility": {

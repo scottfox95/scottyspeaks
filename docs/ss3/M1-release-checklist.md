@@ -54,6 +54,7 @@ Two consecutive signed releases on a clean Mac, before Alon gets anything:
 - [ ] Call notes, screen recording and personal notes are not visible until Settings → System → Advanced is on.
 - [ ] On a 16 GB Mac polish switches itself on after the background download, with a notification. On 8 GB it stays off, and the Done screen says why.
 - [ ] Unplugging the network mid-update shows "Update didn't install" in the menu bar, and the app still runs.
+- [ ] On a standard (non-admin) account, an update asks for an administrator password once and installs. With a build that never confirms its launch, the previous app is put back, which takes the admin prompt again.
 
 ## 5. Scott's own Macs
 

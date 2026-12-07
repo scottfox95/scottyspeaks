@@ -302,23 +302,26 @@ function initializeDeferredManagers() {
 // First launch of SS3 on a Mac with SS2: copy SS2's data once (ss2Import.js).
 async function importSS2DataOnce() {
   if (customUserDataDir) return;
-  const { shouldImport, importFromSS2 } = require("./src/helpers/ss2Import");
+  const { shouldImport, importFromSS2, historyIsEmpty, DB_FILE } = require("./src/helpers/ss2Import");
+  const Database = require("better-sqlite3");
   const targetDir = app.getPath("userData");
   const legacyDir = path.join(app.getPath("appData"), releaseIdentity.legacyUserDataDir);
   const decision = shouldImport({
     legacyDir,
     targetDir,
     alreadyImported: !!appMode.get().importedFromSS2At,
+    targetHistoryEmpty: (dbPath) => historyIsEmpty(dbPath, Database),
   });
   if (!decision.import) return;
   try {
     const result = await importFromSS2({
       legacyDir,
       targetDir,
-      Database: require("better-sqlite3"),
+      Database,
       log: (msg, data) => console.log(`[SS2 import] ${msg}`, data),
     });
-    appMode.markImportedFromSS2();
+    // Done only once history is across; otherwise the next launch retries.
+    if (result.copied.includes(DB_FILE)) appMode.markImportedFromSS2();
     if (result.failed.length) {
       require("./src/helpers/debugLogger").warn("SS2 data import was incomplete", {
         failed: result.failed,

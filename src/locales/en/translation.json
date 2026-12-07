@@ -1734,6 +1734,8 @@
         "noDeviceBody": "Connect a microphone or headset. This screen notices it right away.",
         "silentTitle": "The microphone isn't picking anything up",
         "silentBody": "It may be muted, or a different microphone may be the one in use. Pick another above, or check Sound settings.",
+        "errorTitle": "The microphone couldn't start",
+        "errorBody": "Another app may be using it. Close that app, or pick a different microphone, then try again.",
         "openSound": "Open Sound settings"
       },
       "accessibility": {

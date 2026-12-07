@@ -219,13 +219,33 @@ test("the installer script asks for admin rights only when needed, confirms the 
     logPath: "/u/update.log",
   });
   assert.match(script, /with administrator privileges/);
-  assert.match(script, /\[ -w "\$PARENT" \] && \[ -w "\$TARGET" \]/);
+  assert.match(script, /if \[ ! -w "\$PARENT" \] \|\| \[ ! -w "\$TARGET" \]; then ELEVATED=1; fi/);
   assert.match(script, /result restored "not-confirmed"/);
   assert.match(script, /codesign --verify --strict "\$NEW"/);
+  // Swap, restore and cleanup all go through the same (possibly elevated) runner.
+  assert.match(script, /run_step "\$SWAP" "\$TARGET" "\$STAGED"/);
+  assert.match(script, /if run_step "\$RESTORE" "\$TARGET"; then/);
+  assert.match(script, /run_step "\$CLEANUP" "\$TARGET"/);
+  assert.doesNotMatch(script, /mv "\$TARGET" "\$FAILED" 2>\/dev\/null/);
   // Valid bash.
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "swap-")), "s.sh");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "swap-"));
+  const file = path.join(dir, "s.sh");
   fs.writeFileSync(file, script);
   execFileSync("/bin/bash", ["-n", file]);
+
+  // The restore step itself puts the old app back and removes the failed one.
+  const restore = script.split("<<'RESTOREEOF'\n")[1].split("\nRESTOREEOF")[0];
+  const restoreFile = path.join(dir, "restore.sh");
+  fs.writeFileSync(restoreFile, restore);
+  const target = path.join(dir, "App.app");
+  fs.mkdirSync(target);
+  fs.writeFileSync(path.join(target, "v"), "new");
+  fs.mkdirSync(`${target}.old-update`);
+  fs.writeFileSync(path.join(`${target}.old-update`, "v"), "old");
+  execFileSync("/bin/bash", [restoreFile, target]);
+  assert.equal(fs.readFileSync(path.join(target, "v"), "utf8"), "old");
+  assert.equal(fs.existsSync(`${target}.failed-update`), false);
+  assert.equal(fs.existsSync(`${target}.old-update`), false);
 
   const quit = buildSwapScript({
     pid: 1, target: "/A/S.app", staged: "/t/S.app", stagingDir: "/t", resultPath: "/r",

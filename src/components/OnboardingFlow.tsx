@@ -164,9 +164,20 @@ function MicrophoneScreen({ onNext }: { onNext: () => void }) {
   const [heard, setHeard] = useState(false);
   const [silent, setSilent] = useState(false);
   const [noDevice, setNoDevice] = useState(false);
+  const [captureError, setCaptureError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [asking, setAsking] = useState(false);
   const granted = perms.state.microphone === "granted";
   const denied = perms.state.microphone === "denied" || perms.state.microphone === "restricted";
+
+  // Plugging in (or removing) a microphone retries right away.
+  useEffect(() => {
+    const md = navigator.mediaDevices;
+    if (!md?.addEventListener) return;
+    const onChange = () => setAttempt((n) => n + 1);
+    md.addEventListener("devicechange", onChange);
+    return () => md.removeEventListener("devicechange", onChange);
+  }, []);
 
   useEffect(() => {
     if (!granted) return;
@@ -187,6 +198,13 @@ function MicrophoneScreen({ onNext }: { onNext: () => void }) {
           return;
         }
         setNoDevice(false);
+        setCaptureError(false);
+        // A saved microphone that's no longer connected falls back to the
+        // system default instead of failing.
+        if (deviceId && !inputs.some((d) => d.deviceId === deviceId)) {
+          setDeviceId("");
+          return;
+        }
         stream = await navigator.mediaDevices.getUserMedia({
           audio: deviceId ? { deviceId: { exact: deviceId } } : true,
         });
@@ -214,7 +232,10 @@ function MicrophoneScreen({ onNext }: { onNext: () => void }) {
         };
         loop();
       } catch (err: any) {
-        if (err?.name === "NotFoundError" || err?.name === "OverconstrainedError") setNoDevice(true);
+        if (stopped) return;
+        if (err?.name === "OverconstrainedError" && deviceId) setDeviceId("");
+        else if (err?.name === "NotFoundError") setNoDevice(true);
+        else setCaptureError(true);
       }
     })();
     return () => {
@@ -223,7 +244,7 @@ function MicrophoneScreen({ onNext }: { onNext: () => void }) {
       stream?.getTracks().forEach((tr) => tr.stop());
       void ctx?.close();
     };
-  }, [granted, deviceId]);
+  }, [granted, deviceId, attempt, setDeviceId]);
 
   useEffect(() => {
     if (!heard) return;
@@ -258,7 +279,23 @@ function MicrophoneScreen({ onNext }: { onNext: () => void }) {
         </Notice>
       )}
       {granted && noDevice && (
-        <Notice tone="warn" title={t("ss3.onboarding.microphone.noDeviceTitle")} body={t("ss3.onboarding.microphone.noDeviceBody")} />
+        <Notice tone="warn" title={t("ss3.onboarding.microphone.noDeviceTitle")} body={t("ss3.onboarding.microphone.noDeviceBody")}>
+          <Button size="sm" variant="ghost" onClick={onNext} className="h-8">
+            {t("ss3.onboarding.continueAnyway")}
+          </Button>
+        </Notice>
+      )}
+      {granted && !noDevice && captureError && (
+        <Notice tone="warn" title={t("ss3.onboarding.microphone.errorTitle")} body={t("ss3.onboarding.microphone.errorBody")}>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setAttempt((n) => n + 1)} className="h-8">
+              {t("ss3.onboarding.model.retry")}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={onNext} className="h-8">
+              {t("ss3.onboarding.continueAnyway")}
+            </Button>
+          </div>
+        </Notice>
       )}
       {granted && !noDevice && (
         <div className="space-y-3">
