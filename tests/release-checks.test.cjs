@@ -162,3 +162,8 @@ test("the main app may send Apple Events and says why", () => {
   assert.ok(builder.mac.extendInfo.NSAppleEventsUsageDescription);
   assert.ok(builder.mac.extendInfo.NSMicrophoneUsageDescription);
 });
+
+test("the DMG is code-signed too, so spctl accepts it as a Developer ID disk image", () => {
+  const builder = JSON.parse(fs.readFileSync(path.join(__dirname, "../electron-builder.json"), "utf8"));
+  assert.equal(builder.dmg.sign, true);
+});

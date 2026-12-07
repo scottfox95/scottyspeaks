@@ -124,6 +124,7 @@
     }
   },
   "dmg": {
+    "sign": true,
     "title": "ScottySpeaks",
     "icon": "src/assets/icon.icns",
     "window": {
