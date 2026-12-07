@@ -14,6 +14,9 @@ const {
   withLockfileVersion,
   parseDesignatedRequirement,
   preflightProblems,
+  releaseAssetNames,
+  releaseCreateArgs,
+  promoteCommand,
 } = require("../scripts/lib/release-utils.js");
 const { decideSigningAction, isReleaseBuild } = require("../scripts/ensure-signing.js");
 
@@ -182,4 +185,24 @@ test("SS2-Update.command parses the release JSON without python", { skip: proces
   fs.writeFileSync(file, "not json");
   const bad = execFileSync("/bin/bash", [UPDATER, "--parse-release", file], { encoding: "utf8" });
   assert.equal(bad.trim(), "");
+});
+
+test("releases are created as drafts, with a stable DMG name the sharing link points at", () => {
+  const identity = require("../src/config/releaseIdentity.json");
+  const names = releaseAssetNames(identity, "0.3.16");
+  assert.deepEqual(names, { zip: "ScottySpeaks-0.3.16.zip", dmg: "ScottySpeaks.dmg", feed: "latest.json" });
+  assert.throws(() => releaseAssetNames(identity, "0.3"));
+  const args = releaseCreateArgs({ tag: "v0.3.16", repo: identity.repo, version: "0.3.16", notes: "n", files: ["a", "b"] });
+  assert.ok(args.includes("--draft"), "a release must start as a draft");
+  assert.ok(args.includes("--verify-tag"));
+  assert.deepEqual(args.slice(0, 5), ["release", "create", "v0.3.16", "a", "b"]);
+  assert.equal(
+    promoteCommand({ tag: "v0.3.16", repo: identity.repo }),
+    "gh release edit v0.3.16 --repo scottfox95/scottyspeaks --draft=false --latest"
+  );
+  const sharing = fs.readFileSync(path.join(root, "docs", "sharing.md"), "utf8");
+  assert.ok(sharing.includes(`https://github.com/${identity.repo}/releases/latest/download/${names.dmg}`));
+  const publish = fs.readFileSync(path.join(root, "scripts", "publish-update.js"), "utf8");
+  assert.match(publish, /releaseCreateArgs\(/);
+  assert.doesNotMatch(publish, /"release", "create"/);
 });

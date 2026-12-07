@@ -113,8 +113,39 @@ function preflightProblems({ porcelain, signing, ghAuthed, tagExists, replace, t
   return problems;
 }
 
+/**
+ * What a release uploads. The DMG has no version in its name, so
+ * releases/latest/download/<dmg> is a link that never changes (docs/sharing.md).
+ * The zip keeps its version: the updater checks the name against latest.json.
+ */
+function releaseAssetNames({ productName, zipPrefix, feedAsset }, version) {
+  nextVersion(version, "none"); // throws on a bad version
+  return { zip: `${zipPrefix}-${version}.zip`, dmg: `${productName}.dmg`, feed: feedAsset };
+}
+
+/**
+ * gh arguments that create the release. Always a draft: a draft isn't
+ * "latest", so no install sees it until someone publishes it by hand.
+ */
+function releaseCreateArgs({ tag, repo, version, notes, files }) {
+  return [
+    "release", "create", tag, ...files,
+    "--repo", repo, "--verify-tag", "--draft",
+    "--title", `ScottySpeaks ${version}`,
+    "--notes", notes,
+  ];
+}
+
+/** The one command that turns the draft into the release installs update to. */
+function promoteCommand({ tag, repo }) {
+  return `gh release edit ${tag} --repo ${repo} --draft=false --latest`;
+}
+
 module.exports = {
   BUMP_KINDS,
+  releaseAssetNames,
+  releaseCreateArgs,
+  promoteCommand,
   parsePublishArgs,
   nextVersion,
   compareVersions,

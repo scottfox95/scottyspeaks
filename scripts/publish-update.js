@@ -17,8 +17,10 @@
  *      the app and the DMG, stapler validate, and a scan of the whole bundle
  *      (asar included) for .env files and key-shaped strings.
  *   5. Zip the app, write latest.json (version, zip URL, SHA-256, plain-text
- *      notes), push ONLY the tag, and create the GitHub Release with the zip,
- *      the DMG and latest.json.
+ *      notes) and check it with the updater's own parser, push ONLY the tag,
+ *      and create a DRAFT GitHub Release with the zip, ScottySpeaks.dmg and
+ *      latest.json. Installs only see it once it's published by hand
+ *      (`gh release edit vX.Y.Z --draft=false --latest`, printed at the end).
  *
  * Usage: npm run release                (= --local: build, sign, notarize,
  *                                        staple and verify; publish nothing)
@@ -40,11 +42,14 @@ const {
   withPackageVersion,
   withLockfileVersion,
   preflightProblems,
+  releaseAssetNames,
+  releaseCreateArgs,
+  promoteCommand,
 } = require("./lib/release-utils.js");
 const { signingProblems, scanForSecrets, buildLatestJson, materializeApiKey } = require("./lib/release-checks.js");
 const identity = require("../src/config/releaseIdentity.json");
 const notary = require("./notary.json");
-const { pinnedRequirement } = require("../src/updater")._internal;
+const { pinnedRequirement, parseFeed } = require("../src/updater")._internal;
 
 const PROJECT = path.join(__dirname, "..");
 const REPO = identity.repo;
@@ -217,7 +222,7 @@ function main() {
     console.log(`  - build, sign with Developer ID (Team ${identity.teamId}), notarize and staple the app and DMG`);
     console.log("  - verify codesign/spctl/stapler and scan the bundle for keys");
     if (!opts.local) {
-      console.log(`  - push tag ${tag} only and create the GitHub release with the zip, DMG and latest.json`);
+      console.log(`  - push tag ${tag} only and create a DRAFT GitHub release with the zip, DMG and latest.json`);
     }
     return;
   }
@@ -253,19 +258,23 @@ function main() {
   }
 
   const stage = fs.mkdtempSync(path.join(os.tmpdir(), "ss3-pub-"));
-  const zipName = `${identity.zipPrefix}-${version}.zip`;
+  const names = releaseAssetNames(identity, version);
+  const zipName = names.zip;
   const zipPath = path.join(stage, zipName);
   execFileSync("ditto", ["-c", "-k", "--sequesterRsrc", "--keepParent", PACKED_APP, zipPath]);
   const sha256 = crypto.createHash("sha256").update(fs.readFileSync(zipPath)).digest("hex");
   const notes =
     process.env.RELEASE_NOTES ||
     `ScottySpeaks ${version}\n\nBuilt ${new Date().toDateString()} from ${releaseCommit.slice(0, 7)}.`;
-  const feedPath = path.join(stage, identity.feedAsset);
-  fs.writeFileSync(
-    feedPath,
-    JSON.stringify(buildLatestJson({ version, repo: REPO, zipName, sha256, size: fs.statSync(zipPath).size, notes }), null, 2)
-  );
-  const dmgAsset = path.join(stage, `${identity.productName}-${version}.dmg`);
+  const feedPath = path.join(stage, names.feed);
+  const feed = buildLatestJson({ version, repo: REPO, zipName, sha256, size: fs.statSync(zipPath).size, notes });
+  // The installed app's own parser must accept the feed, or nobody updates.
+  const parsed = parseFeed(feed, identity);
+  if (parsed.version !== version || parsed.fileName !== zipName || parsed.sha256 !== sha256) {
+    fail("latest.json doesn't round-trip through the updater's parser. Nothing was published.");
+  }
+  fs.writeFileSync(feedPath, JSON.stringify(feed, null, 2));
+  const dmgAsset = path.join(stage, names.dmg);
   fs.copyFileSync(dmg, dmgAsset);
 
   if (opts.replace) {
@@ -275,17 +284,14 @@ function main() {
   succeeds("git", ["tag", "-d", tag]);
   run("git", ["tag", "-a", tag, "-m", `ScottySpeaks ${version}`, releaseCommit]);
   run("git", ["push", "origin", `refs/tags/${tag}`]);
-  run("gh", [
-    "release", "create", tag, zipPath, dmgAsset, feedPath,
-    "--repo", REPO, "--verify-tag",
-    "--title", `ScottySpeaks ${version}`,
-    "--notes", notes,
-  ]);
+  run("gh", releaseCreateArgs({ tag, repo: REPO, version, notes, files: [zipPath, dmgAsset, feedPath] }));
   fs.rmSync(stage, { recursive: true, force: true });
 
-  console.log(`\n=== Published ${tag} ===`);
-  console.log(`Release : https://github.com/${REPO}/releases/tag/${tag}`);
-  console.log(`Feed    : https://github.com/${REPO}/releases/latest/download/${identity.feedAsset}`);
+  console.log(`\n=== Draft release ${tag} created (not public, no install sees it yet) ===`);
+  console.log(`Draft   : https://github.com/${REPO}/releases (open "ScottySpeaks ${version}")`);
+  console.log(`Publish : ${promoteCommand({ tag, repo: REPO })}`);
+  console.log(`Then installs find it at https://github.com/${REPO}/releases/latest/download/${names.feed}`);
+  console.log(`and friends download https://github.com/${REPO}/releases/latest/download/${names.dmg}`);
 }
 
 main();

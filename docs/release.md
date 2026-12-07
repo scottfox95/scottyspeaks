@@ -21,7 +21,15 @@ source=Notarized Developer ID
 
 Use `npm run release -- --dry-run` to run only the preflight and the tests.
 
-To publish a GitHub release for the in-app updater instead, run `with-secrets . -- npm run publish` (patch bump; `-- minor`, `-- none`, `--dry-run` and `--replace` also work). It does everything `release` does, then commits the bump, pushes only the tag and uploads the zip, the DMG and `latest.json`.
+To publish a GitHub release for the in-app updater instead, run `with-secrets . -- npm run publish` (patch bump; `-- minor`, `-- none`, `--dry-run` and `--replace` also work). It does everything `release` does, then commits the bump, pushes only the tag and uploads `ScottySpeaks-<version>.zip`, `ScottySpeaks.dmg` and `latest.json` to a **draft** release. Release notes come from the `RELEASE_NOTES` environment variable (plain text).
+
+A draft is invisible to installs, because the updater reads `releases/latest/download/latest.json` and a draft is never "latest". Check the draft on GitHub, then make it live:
+
+```sh
+gh release edit v<version> --repo scottfox95/scottyspeaks --draft=false --latest
+```
+
+From then on every installed copy finds it within six hours (15 seconds after its next launch), downloads it, checks it and installs it when it quits. The link friends use is in [sharing.md](sharing.md).
 
 ## What it needs
 
