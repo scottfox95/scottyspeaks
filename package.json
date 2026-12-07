@@ -54,6 +54,7 @@
     "preview:workspace": "node scripts/preview-workspace.mjs",
     "diagnose": "node scripts/diagnose.js",
     "publish": "node scripts/publish-update.js",
+    "release": "node scripts/publish-update.js --local",
     "compile:meeting-recorder": "node scripts/build-meeting-recorder.js",
     "compile:screen-recorder": "node scripts/build-screen-recorder.js",
     "test": "node --test tests/*.test.cjs",

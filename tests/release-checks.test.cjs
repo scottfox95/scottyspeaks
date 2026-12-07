@@ -4,7 +4,12 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 
-const { signingProblems, scanForSecrets, buildLatestJson } = require("../scripts/lib/release-checks.js");
+const {
+  signingProblems,
+  scanForSecrets,
+  buildLatestJson,
+  materializeApiKey,
+} = require("../scripts/lib/release-checks.js");
 const UpdateManager = require("../src/updater");
 
 const identity = { teamId: "ABCDE12345", bundleId: "ai.tenenbaum.scottyspeaks" };
@@ -115,4 +120,45 @@ test("the build is hardened, timestamped, arm64-only and macOS 14+", () => {
   assert.ok(builder.dmg.contents.some((c) => c.type === "link" && c.path === "/Applications"));
   const inherit = fs.readFileSync(path.join(__dirname, "..", builder.mac.entitlementsInherit), "utf8");
   assert.doesNotMatch(inherit, /disable-library-validation/);
+});
+
+test("the App Store Connect key from with-secrets becomes a mode-600 temp file that cleanup removes", () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "notary-test-"));
+  const pem = ["-----BEGIN", "PRIVATE KEY-----\nTESTONLY\n-----END", "PRIVATE KEY-----"].join(" ");
+  const notary = { apiKeyId: "ABCDE12345", apiIssuer: "issuer-uuid" };
+  const { env, cleanup, wroteKeyFile } = materializeApiKey({ APPLE_API_KEY: pem }, { notary, tmpRoot });
+  assert.equal(wroteKeyFile, true);
+  assert.equal(env.APPLE_API_KEY_ID, "ABCDE12345");
+  assert.equal(env.APPLE_API_ISSUER, "issuer-uuid");
+  assert.match(path.basename(env.APPLE_API_KEY), /^AuthKey_ABCDE12345\.p8$/);
+  assert.equal(fs.statSync(env.APPLE_API_KEY).mode & 0o777, 0o600);
+  assert.equal(fs.statSync(path.dirname(env.APPLE_API_KEY)).mode & 0o777, 0o700);
+  assert.match(fs.readFileSync(env.APPLE_API_KEY, "utf8"), /TESTONLY/);
+  cleanup();
+  assert.equal(fs.existsSync(env.APPLE_API_KEY), false);
+  cleanup();
+  fs.rmSync(tmpRoot, { recursive: true, force: true });
+});
+
+test("an APPLE_API_KEY that is already a path, or absent, is left alone", () => {
+  const notary = { apiKeyId: "ABCDE12345", apiIssuer: "issuer-uuid" };
+  const asPath = materializeApiKey(
+    { APPLE_API_KEY: "/somewhere/AuthKey.p8", APPLE_API_KEY_ID: "ZZZZZ99999" },
+    { notary }
+  );
+  assert.equal(asPath.wroteKeyFile, false);
+  assert.equal(asPath.env.APPLE_API_KEY, "/somewhere/AuthKey.p8");
+  assert.equal(asPath.env.APPLE_API_KEY_ID, "ZZZZZ99999");
+  assert.equal(asPath.env.APPLE_API_ISSUER, "issuer-uuid");
+  const none = materializeApiKey({ APPLE_KEYCHAIN_PROFILE: "p" }, { notary });
+  assert.equal(none.wroteKeyFile, false);
+  assert.equal(none.env.APPLE_API_KEY_ID, undefined);
+});
+
+test("the main app may send Apple Events and says why", () => {
+  const builder = JSON.parse(fs.readFileSync(path.join(__dirname, "../electron-builder.json"), "utf8"));
+  const main = fs.readFileSync(path.join(__dirname, "..", builder.mac.entitlements), "utf8");
+  assert.match(main, /com\.apple\.security\.automation\.apple-events/);
+  assert.ok(builder.mac.extendInfo.NSAppleEventsUsageDescription);
+  assert.ok(builder.mac.extendInfo.NSMicrophoneUsageDescription);
 });

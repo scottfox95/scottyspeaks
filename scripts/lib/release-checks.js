@@ -120,6 +120,46 @@ function scanForSecrets(root, { allowFiles = SECRET_FILE_ALLOW } = {}) {
   return findings;
 }
 
+const PEM_HEADER = "-----BEGIN PRIVATE KEY-----";
+
+/**
+ * notarytool and electron-builder want APPLE_API_KEY to be a path to the .p8
+ * file, but `with-secrets` (APPLE_API_KEY=studio:apple-asc-api-key in
+ * .env.refs) injects the key's contents. When the value is the contents, write
+ * it to a mode-600 file in a fresh private temp folder and point the variable
+ * at it. The caller must run cleanup() as soon as notarization is done.
+ * Key ID and Issuer ID (not sensitive on their own) default from
+ * scripts/notary.json. Never logs the key.
+ *
+ * @returns {{ env: object, cleanup: () => void, wroteKeyFile: boolean }}
+ */
+function materializeApiKey(env, { notary = {}, tmpRoot = require("os").tmpdir() } = {}) {
+  const next = { ...env };
+  let dir = null;
+  const cleanup = () => {
+    if (dir) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      dir = null;
+    }
+  };
+  const value = String(next.APPLE_API_KEY || "");
+  if (value) {
+    if (!next.APPLE_API_KEY_ID && notary.apiKeyId) next.APPLE_API_KEY_ID = notary.apiKeyId;
+    if (!next.APPLE_API_ISSUER && notary.apiIssuer) next.APPLE_API_ISSUER = notary.apiIssuer;
+  }
+  if (!value.includes(PEM_HEADER)) return { env: next, cleanup, wroteKeyFile: false };
+
+  dir = fs.mkdtempSync(path.join(tmpRoot, "ss-notary-"));
+  fs.chmodSync(dir, 0o700);
+  const keyId = /^[A-Z0-9]{10}$/.test(String(next.APPLE_API_KEY_ID || "")) ? next.APPLE_API_KEY_ID : "key";
+  // notarytool accepts any path; the AuthKey_<id>.p8 name matches Apple's download.
+  const file = path.join(dir, `AuthKey_${keyId}.p8`);
+  const text = value.replace(/\\n/g, "\n").trim() + "\n";
+  fs.writeFileSync(file, text, { mode: 0o600 });
+  next.APPLE_API_KEY = file;
+  return { env: next, cleanup, wroteKeyFile: true };
+}
+
 function buildLatestJson({ version, repo, zipName, sha256, size, notes }) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`Bad version ${version}`);
   if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Error("Bad SHA-256");
@@ -132,4 +172,4 @@ function buildLatestJson({ version, repo, zipName, sha256, size, notes }) {
   };
 }
 
-module.exports = { signingProblems, scanForSecrets, buildLatestJson, SECRET_STRING_PATTERNS };
+module.exports = { signingProblems, scanForSecrets, buildLatestJson, materializeApiKey, SECRET_STRING_PATTERNS };

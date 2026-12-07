@@ -6,20 +6,28 @@
 const BUMP_KINDS = ["patch", "minor", "major", "none"];
 
 function parsePublishArgs(argv) {
-  const opts = { kind: "patch", dryRun: false, replace: false };
+  const opts = { kind: "patch", dryRun: false, replace: false, local: false };
   let kindSeen = false;
   for (const raw of argv) {
     const arg = String(raw).trim();
     if (arg === "--dry-run" || arg === "-n") opts.dryRun = true;
     else if (arg === "--replace") opts.replace = true;
+    else if (arg === "--local") opts.local = true;
     else if (BUMP_KINDS.includes(arg.toLowerCase()) && !kindSeen) {
       opts.kind = arg.toLowerCase();
       kindSeen = true;
     } else {
       throw new Error(
-        `Unknown argument "${arg}". Usage: npm run publish -- [patch|minor|major|none] [--dry-run] [--replace]`
+        `Unknown argument "${arg}". Usage: npm run publish -- [patch|minor|major|none] [--dry-run] [--replace] [--local]`
       );
     }
+  }
+  // --local (npm run release) builds, signs, notarizes and verifies on this Mac
+  // only: no version bump, no commit, no tag, no GitHub release.
+  if (opts.local) {
+    if (kindSeen && opts.kind !== "none") throw new Error("--local never bumps the version; drop the bump kind.");
+    if (opts.replace) throw new Error("--local publishes nothing, so --replace doesn't apply.");
+    opts.kind = "none";
   }
   return opts;
 }

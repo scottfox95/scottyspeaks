@@ -57,16 +57,24 @@ test("release mode comes from SS2_RELEASE or --release", () => {
 });
 
 test("publish arguments keep none/minor working and add --dry-run/--replace", () => {
-  assert.deepEqual(parsePublishArgs([]), { kind: "patch", dryRun: false, replace: false });
+  assert.deepEqual(parsePublishArgs([]), { kind: "patch", dryRun: false, replace: false, local: false });
   assert.equal(parsePublishArgs(["minor"]).kind, "minor");
   assert.equal(parsePublishArgs(["NONE"]).kind, "none");
   assert.deepEqual(parsePublishArgs(["--dry-run", "none", "--replace"]), {
     kind: "none",
     dryRun: true,
     replace: true,
+    local: false,
   });
   assert.throws(() => parsePublishArgs(["minro"]), /Unknown argument/);
   assert.throws(() => parsePublishArgs(["minor", "patch"]), /Unknown argument/);
+});
+
+test("--local (npm run release) never bumps or publishes", () => {
+  assert.deepEqual(parsePublishArgs(["--local"]), { kind: "none", dryRun: false, replace: false, local: true });
+  assert.equal(parsePublishArgs(["--local", "none", "--dry-run"]).dryRun, true);
+  assert.throws(() => parsePublishArgs(["--local", "patch"]), /never bumps/);
+  assert.throws(() => parsePublishArgs(["--local", "--replace"]), /publishes nothing/);
 });
 
 test("version bumps", () => {

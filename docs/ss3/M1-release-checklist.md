@@ -6,9 +6,7 @@ M1 ("shareable to Alon") is code-complete in the M1 PR. It cannot ship until the
 
 - [ ] Developer ID Application certificate is in the login keychain of the build Mac. Check with `security find-identity -v -p codesigning`; it reads `Developer ID Application: <Name> (<TEAMID>)`.
 - [ ] Put the 10-character Team ID in `src/config/releaseIdentity.json` → `teamId`. Commit it in its own PR; it is the identity the updater pins forever, so it never changes afterwards.
-- [ ] Store notarization access once, in the keychain (not in the repo, not in `.env`):
-      `xcrun notarytool store-credentials ScottySpeaks-notary --apple-id <apple id> --team-id <TEAMID>`
-      then export `APPLE_KEYCHAIN_PROFILE=ScottySpeaks-notary` in the shell that runs the release.
+- [x] Notarization access: the App Store Connect API key is in the Studio key store (`apple-asc-api-key`), mapped in `.env.refs`. Run releases as `with-secrets . -- npm run release` (or `npm run publish`). See `docs/release.md`.
 - [ ] `npm run publish -- --dry-run` passes. Until the steps above are done, it stops with "Needs Developer ID: …" naming what's missing.
 
 ## 2. First signed build
