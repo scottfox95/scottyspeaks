@@ -112,16 +112,30 @@ function collectSignables(appPath) {
   };
 }
 
+// A self-signed identity has no Team ID, so the hardened runtime's library
+// validation can never pass between the app, its helpers and their dylibs.
+// Local builds therefore always carry disable-library-validation. Developer
+// ID release builds don't use this script (electron-builder signs them with
+// the per-executable entitlements in resources/mac/).
+const DISABLE_LV = "com.apple.security.cs.disable-library-validation";
+const EMPTY_PLIST =
+  '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict></dict></plist>\n';
+
+function withLibraryValidationOff(xml) {
+  if (xml.includes(DISABLE_LV)) return xml;
+  const at = xml.lastIndexOf("</dict>");
+  return `${xml.slice(0, at)}<key>${DISABLE_LV}</key><true/>${xml.slice(at)}`;
+}
+
 function extractEntitlements(target, tmpDir, index) {
+  let xml = EMPTY_PLIST;
   try {
-    const xml = run("codesign", ["-d", "--entitlements", ":-", target]);
-    if (xml && xml.includes("<dict") && xml.includes("<key>")) {
-      const file = path.join(tmpDir, `ent-${index}.plist`);
-      fs.writeFileSync(file, xml);
-      return file;
-    }
+    const current = run("codesign", ["-d", "--entitlements", ":-", target]);
+    if (current && current.includes("</dict>")) xml = current;
   } catch {}
-  return null;
+  const file = path.join(tmpDir, `ent-${index}.plist`);
+  fs.writeFileSync(file, withLibraryValidationOff(xml));
+  return file;
 }
 
 function sign(target, { entitlements, runtime } = {}) {

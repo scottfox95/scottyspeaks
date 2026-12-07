@@ -1,0 +1,11 @@
+{
+  "productName": "ScottySpeaks",
+  "bundleId": "ai.tenenbaum.scottyspeaks",
+  "teamId": "",
+  "repo": "scottfox95/scottyspeaks",
+  "zipPrefix": "ScottySpeaks",
+  "feedAsset": "latest.json",
+  "userDataDir": "ScottySpeaks",
+  "legacyUserDataDir": "scotty-speaks",
+  "minimumMacOS": "14.0"
+}

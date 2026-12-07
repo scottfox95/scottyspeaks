@@ -13,6 +13,17 @@ const path = require("path");
 protocol.registerSchemesAsPrivileged([{ scheme: "ss2-audio", privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } }]);
 require("dotenv").config({ path: path.join(__dirname, ".env") });
 
+// SS3 keeps its own data folder so it can run beside SS2 (which uses
+// "scotty-speaks") and import SS2's data once instead of sharing it. Must run
+// before anything reads userData, including the single-instance lock.
+// An explicit --user-data-dir (tests, smoke runs, screenshots) wins, and
+// such a run never imports SS2 data.
+const releaseIdentity = require("./src/config/releaseIdentity.json");
+const customUserDataDir = app.commandLine.hasSwitch("user-data-dir");
+if (!customUserDataDir) {
+  app.setPath("userData", path.join(app.getPath("appData"), releaseIdentity.userDataDir));
+}
+
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
 
 if (!gotSingleInstanceLock) {
@@ -61,6 +72,8 @@ const TrayManager = require("./src/helpers/tray");
 const IPCHandlers = require("./src/helpers/ipcHandlers");
 const UpdateManager = require("./src/updater");
 const GlobeKeyManager = require("./src/helpers/globeKeyManager");
+const PermissionService = require("./src/helpers/permissionService");
+const AppMode = require("./src/helpers/appMode");
 const PedalManager = require("./src/helpers/pedalManager");
 const DevServerManager = require("./src/helpers/devServerManager");
 const TextEditMonitor = require("./src/helpers/textEditMonitor");
@@ -80,6 +93,9 @@ let updateManager = null;
 // True while a call or screen recording is running (set once handlers exist).
 let recordingActive = () => false;
 let globeKeyManager = null;
+let permissionService = null;
+let appMode = null;
+let permissionHandlers = null;
 let textEditMonitor = null;
 let pedalManager = null;
 let pasteLastManager = null;
@@ -124,6 +140,26 @@ function initializeCoreManagers() {
   hotkeyManager = windowManager.hotkeyManager;
   databaseManager = new DatabaseManager();
   clipboardManager = new ClipboardManager();
+  permissionService = new PermissionService({
+    systemPreferences,
+    shell: require("electron").shell,
+    statePath: require("path").join(app.getPath("userData"), "permissions-asked.json"),
+  });
+  permissionHandlers = require("./src/helpers/permissionHandlers").registerPermissionHandlers({
+    ipcMain,
+    service: permissionService,
+    windowManager,
+    clipboardManager,
+    getGlobeKeyManager: () => globeKeyManager,
+    getTrayManager: () => trayManager,
+    isOnboarded: () => appMode.isOnboarded(),
+  });
+  require("./src/helpers/appModeHandlers").registerAppModeHandlers({
+    ipcMain,
+    appMode,
+    windowManager,
+    onOnboardingComplete: () => permissionHandlers?.updateTray(),
+  });
   const recordingTargets = new (require("./src/helpers/recordingTarget").RecordingTargetManager)({
     binary: process.platform === "darwin" ? clipboardManager._resolveNativeBinary(
       "macos-recording-target", "darwin", "recordingTargetChecked", "recordingTargetPath"
@@ -142,6 +178,16 @@ function initializeCoreManagers() {
   parakeetManager = new ParakeetManager();
   updateManager = new UpdateManager();
   textEditMonitor = new TextEditMonitor();
+  require("./src/helpers/onboardingHandlers").registerOnboardingHandlers({
+    ipcMain,
+    windowManager,
+    parakeetManager,
+    permissionService,
+    appMode,
+    updateManager,
+    getHotkey: () => hotkeyManager?.getCurrentHotkey?.(),
+    i18n: i18nMain,
+  });
   windowManager.textEditMonitor = textEditMonitor;
 
   const speechHandlers = require("./src/helpers/speechHandlers");
@@ -184,8 +230,12 @@ function initializeCoreManagers() {
     recordingAlerts,
   });
   recordingActive = () => !!meetings.recorder.status().id || screen.recorder.status().recording;
-  require("./src/helpers/callAgentHandlers").registerCallAgentHandlers({
+  const callAgents = require("./src/helpers/callAgentHandlers").registerCallAgentHandlers({
     app, ipcMain, windowManager, meetingStore: meetings.store, localSpeech,
+    isAdvanced: () => appMode.isAdvanced(),
+  });
+  appMode.on("change", (state) => {
+    if (state.advanced) callAgents.startBridge();
   });
   databaseManager.captureStore = captures.store;
 
@@ -249,6 +299,57 @@ function initializeDeferredManagers() {
   });
 }
 
+// First launch of SS3 on a Mac with SS2: copy SS2's data once (ss2Import.js).
+async function importSS2DataOnce() {
+  if (customUserDataDir) return;
+  const { shouldImport, importFromSS2 } = require("./src/helpers/ss2Import");
+  const targetDir = app.getPath("userData");
+  const legacyDir = path.join(app.getPath("appData"), releaseIdentity.legacyUserDataDir);
+  const decision = shouldImport({
+    legacyDir,
+    targetDir,
+    alreadyImported: !!appMode.get().importedFromSS2At,
+  });
+  if (!decision.import) return;
+  try {
+    const result = await importFromSS2({
+      legacyDir,
+      targetDir,
+      Database: require("better-sqlite3"),
+      log: (msg, data) => console.log(`[SS2 import] ${msg}`, data),
+    });
+    appMode.markImportedFromSS2();
+    if (result.failed.length) {
+      require("./src/helpers/debugLogger").warn("SS2 data import was incomplete", {
+        failed: result.failed,
+      });
+    }
+  } catch (error) {
+    logProcessFault("SS2 data import failed", error);
+  }
+}
+
+// Launched from the DMG or Downloads: App Translocation would break updates
+// and permission grants, so offer to move into /Applications first.
+async function offerMoveToApplications() {
+  // Test and smoke runs (explicit --user-data-dir) run from dist/ on purpose.
+  if (process.platform !== "darwin" || !app.isPackaged || customUserDataDir) return;
+  try {
+    if (app.isInApplicationsFolder()) return;
+    const { response } = await dialog.showMessageBox({
+      type: "question",
+      buttons: [i18nMain.t("ss3.moveToApplications.move"), i18nMain.t("ss3.moveToApplications.notNow")],
+      defaultId: 0,
+      cancelId: 1,
+      message: i18nMain.t("ss3.moveToApplications.message"),
+      detail: i18nMain.t("ss3.moveToApplications.detail"),
+    });
+    if (response === 0) app.moveToApplicationsFolder(); // relaunches from /Applications
+  } catch (error) {
+    logProcessFault("Move to Applications failed", error);
+  }
+}
+
 // Main application startup
 async function startApp() {
   // A crashed run can leave llama/whisper/sherpa servers holding their models
@@ -264,17 +365,12 @@ async function startApp() {
     logProcessFault("Stale server cleanup failed", error);
   }
 
-  // Request microphone permission on macOS (must be done from main process).
-  // Deliberately NOT awaited: the system dialog would otherwise block the
-  // entire app boot (no windows) until the user answers it.
-  if (process.platform === "darwin") {
-    systemPreferences
-      .askForMediaAccess("microphone")
-      .then((micAccess) => {
-        console.log("[ScottySpeaks] Microphone access:", micAccess ? "granted" : "denied");
-      })
-      .catch(() => {});
-  }
+  appMode = new AppMode(path.join(app.getPath("userData"), "app-mode.json"));
+  await importSS2DataOnce();
+  await offerMoveToApplications();
+
+  // No permission prompts at boot. The microphone is asked for on onboarding's
+  // microphone screen or at the first recording (permissionService).
 
   // Phase 1: Core managers + IPC handlers before windows
   initializeCoreManagers();
@@ -329,7 +425,7 @@ async function startApp() {
             : onClipboard
               ? i18nMain.t("pasteLast.onClipboard")
               : i18nMain.t("pasteLast.failed");
-        new Notification({ title: "SS2", body, silent: true }).show();
+        new Notification({ title: "ScottySpeaks", body, silent: true }).show();
       },
     });
     const registered = pasteLastManager.register();
@@ -466,9 +562,15 @@ async function startApp() {
   trayManager.setWindowManager(windowManager);
   trayManager.setCreateControlPanelCallback(() => windowManager.createControlPanelWindow());
   await trayManager.createTray();
+  permissionHandlers.updateTray();
 
   updateManager.setWindows(windowManager.mainWindow, windowManager.controlPanelWindow);
   updateManager.isRecording = () => recordingActive();
+  // Menu-bar "Update ready: restart to update" (and visible failures).
+  updateManager.onStateChange = (state) =>
+    trayManager.setUpdateState(state, () => {
+      updateManager.installUpdate().catch(() => {});
+    });
   updateManager.checkForUpdatesOnStartup();
 
   // macOS Globe/Fn key handling

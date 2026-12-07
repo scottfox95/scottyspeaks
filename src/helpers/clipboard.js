@@ -277,112 +277,20 @@ class ClipboardManager {
       return this.accessibilityCache.value;
     }
 
+    // Checking never opens a dialog. The osascript "OLD PERMISSIONS" alert that
+    // used to appear here (even on a brand-new Mac) is gone; the destination
+    // card and Settings → Permissions offer the one-click fix instead.
     const allowed = systemPreferences.isTrustedAccessibilityClient(false);
     this.accessibilityCache = {
       value: allowed,
       expiresAt: Date.now() + ACCESSIBILITY_CHECK_TTL_MS,
     };
-
-    if (!allowed && !this._accessibilityDialogShown) {
-      // Only interrupt with the blocking dialog once per app session; after
-      // that the renderer's soft "press Cmd+V" toast carries the message.
-      this._accessibilityDialogShown = true;
-      this.showAccessibilityDialog("not allowed assistive access");
-    }
-
     return allowed;
   }
 
-  showAccessibilityDialog(testError) {
-    const isStuckPermission =
-      testError.includes("not allowed assistive access") ||
-      testError.includes("(-1719)") ||
-      testError.includes("(-25006)");
-
-    let dialogMessage;
-    if (isStuckPermission) {
-      dialogMessage = `🔒 ScottySpeaks needs Accessibility permissions, but it looks like you may have OLD PERMISSIONS from a previous version.
-
-❗ COMMON ISSUE: If you've rebuilt/reinstalled ScottySpeaks, the old permissions may be "stuck" and preventing new ones.
-
-🔧 To fix this:
-1. Open System Settings → Privacy & Security → Accessibility
-2. Look for ANY old "ScottySpeaks" entries and REMOVE them (click the - button)
-3. Also remove any entries that say "Electron" or have unclear names
-4. Click the + button and manually add the NEW ScottySpeaks app
-5. Make sure the checkbox is enabled
-6. Restart ScottySpeaks
-
-⚠️ This is especially common during development when rebuilding the app.
-
-📝 Without this permission, text will only copy to clipboard (no automatic pasting).
-
-Would you like to open System Settings now?`;
-    } else {
-      dialogMessage = `🔒 ScottySpeaks needs Accessibility permissions to paste text into other applications.
-
-📋 Current status: Clipboard copy works, but pasting (Cmd+V simulation) fails.
-
-🔧 To fix this:
-1. Open System Settings (or System Preferences on older macOS)
-2. Go to Privacy & Security → Accessibility
-3. Click the lock icon and enter your password
-4. Add ScottySpeaks to the list and check the box
-5. Restart ScottySpeaks
-
-⚠️ Without this permission, dictated text will only be copied to clipboard but won't paste automatically.
-
-💡 In production builds, this permission is required for full functionality.
-
-Would you like to open System Settings now?`;
-    }
-
-    const permissionDialog = spawn("osascript", [
-      "-e",
-      `display dialog "${dialogMessage}" buttons {"Cancel", "Open System Settings"} default button "Open System Settings"`,
-    ]);
-
-    permissionDialog.on("close", (dialogCode) => {
-      if (dialogCode === 0) {
-        this.openSystemSettings();
-      }
-    });
-
-    permissionDialog.on("error", () => {});
-  }
-
-  openSystemSettings() {
-    const settingsCommands = [
-      ["open", ["x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"]],
-      ["open", ["-b", "com.apple.systempreferences"]],
-      ["open", ["/System/Library/PreferencePanes/Security.prefPane"]],
-    ];
-
-    let commandIndex = 0;
-    const tryNextCommand = () => {
-      if (commandIndex < settingsCommands.length) {
-        const [cmd, args] = settingsCommands[commandIndex];
-        const settingsProcess = spawn(cmd, args);
-
-        settingsProcess.on("error", (error) => {
-          commandIndex++;
-          tryNextCommand();
-        });
-
-        settingsProcess.on("close", (settingsCode) => {
-          if (settingsCode !== 0) {
-            commandIndex++;
-            tryNextCommand();
-          }
-        });
-      } else {
-        spawn("open", ["-a", "System Preferences"]).on("error", () => {
-          spawn("open", ["-a", "System Settings"]).on("error", () => {});
-        });
-      }
-    };
-
-    tryNextCommand();
+  /** The permission service calls this the moment Accessibility is granted. */
+  invalidateAccessibilityCache() {
+    this.accessibilityCache = { value: null, expiresAt: 0 };
   }
 
   preWarmAccessibility() {

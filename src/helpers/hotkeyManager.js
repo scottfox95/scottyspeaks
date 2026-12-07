@@ -1,6 +1,12 @@
 const { globalShortcut } = require("electron");
 const debugLogger = require("./debugLogger");
 const { i18nMain } = require("./i18nMain");
+const hotkeyDefaults = require("../config/hotkeyDefaults.json");
+
+// Shared with the renderer's getDefaultHotkey() (src/utils/hotkeys.ts).
+function defaultHotkeyFor(platform) {
+  return platform === "darwin" ? hotkeyDefaults.darwin : hotkeyDefaults.other;
+}
 
 // Delay to ensure localStorage is accessible after window load
 const HOTKEY_REGISTRATION_DELAY_MS = 1000;
@@ -66,7 +72,7 @@ const SUGGESTED_HOTKEYS = {
 
 class HotkeyManager {
   constructor() {
-    this.currentHotkey = process.platform === "darwin" ? "GLOBE" : "Control+Super";
+    this.currentHotkey = defaultHotkeyFor(process.platform);
     this.isInitialized = false;
     this.isListeningMode = false;
     this.hotkeyCallback = null;
@@ -342,12 +348,14 @@ class HotkeyManager {
         this.notifyHotkeyFailure(savedHotkey, result);
       }
 
-      const defaultHotkey = process.platform === "darwin" ? "GLOBE" : "Control+Super";
+      const defaultHotkey = defaultHotkeyFor(process.platform);
 
       if (defaultHotkey === "GLOBE") {
         this.currentHotkey = "GLOBE";
         debugLogger.log("[HotkeyManager] Using GLOBE key as default on macOS");
-        await this._persistHotkeyToEnvFile("GLOBE");
+        // Write it to localStorage too, so Settings and onboarding show the
+        // key that actually works.
+        await this.saveHotkeyToRenderer("GLOBE");
         return;
       }
 
@@ -493,3 +501,4 @@ module.exports.isMouseButtonHotkey = isMouseButtonHotkey;
 module.exports.getMouseButtonNumber = getMouseButtonNumber;
 module.exports.isModifierOnlyHotkey = isModifierOnlyHotkey;
 module.exports.isRightSideModifier = isRightSideModifier;
+module.exports.defaultHotkeyFor = defaultHotkeyFor;

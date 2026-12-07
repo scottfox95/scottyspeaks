@@ -180,12 +180,12 @@ app.whenReady().then(async () => {
     );
     alerts.raise({ source: "call", reason: "autoStopped", seconds: 600 });
     await waitFor(
-      () => js("document.body.textContent.includes('SS2 heard no speech for 10 minutes')"),
+      () => js("document.body.textContent.includes('ScottySpeaks heard no speech for 10 minutes')"),
       "persistent recording alert banner"
     );
     await js(`document.querySelector('[role=alert] button[aria-label="Dismiss"]').click()`);
     await waitFor(
-      () => js("!document.body.textContent.includes('SS2 heard no speech')"),
+      () => js("!document.body.textContent.includes('ScottySpeaks heard no speech')"),
       "alert dismissed"
     );
     assert.equal(alerts.state().hasError, false);
