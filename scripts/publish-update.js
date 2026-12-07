@@ -20,7 +20,9 @@
  *      notes), push ONLY the tag, and create the GitHub Release with the zip,
  *      the DMG and latest.json.
  *
- * Usage: npm run publish                (patch bump)
+ * Usage: npm run release                (= --local: build, sign, notarize,
+ *                                        staple and verify; publish nothing)
+ *        npm run publish                (patch bump)
  *        npm run publish -- minor|major|none
  *        npm run publish -- --dry-run   (preflight + tests only, change nothing)
  *        npm run publish -- none --replace
@@ -39,8 +41,9 @@ const {
   withLockfileVersion,
   preflightProblems,
 } = require("./lib/release-utils.js");
-const { signingProblems, scanForSecrets, buildLatestJson } = require("./lib/release-checks.js");
+const { signingProblems, scanForSecrets, buildLatestJson, materializeApiKey } = require("./lib/release-checks.js");
 const identity = require("../src/config/releaseIdentity.json");
+const notary = require("./notary.json");
 const { pinnedRequirement } = require("../src/updater")._internal;
 
 const PROJECT = path.join(__dirname, "..");
@@ -50,7 +53,17 @@ const LOCK_PATH = path.join(PROJECT, "package-lock.json");
 const APP_NAME = `${identity.productName}.app`;
 const PACKED_APP = path.join(PROJECT, "dist", "mac-arm64", APP_NAME);
 
-const ENV = { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: "true" };
+// The App Store Connect key arrives as contents (with-secrets); notarytool
+// needs a file. It lives in a mode-600 temp file only until notarization ends.
+const apiKey = materializeApiKey({ ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: "true" }, { notary });
+const ENV = apiKey.env;
+process.on("exit", apiKey.cleanup);
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+  process.on(signal, () => {
+    apiKey.cleanup();
+    process.exit(130);
+  });
+}
 
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { cwd: PROJECT, stdio: "inherit", env: ENV, ...opts });
 const capture = (cmd, args) =>
@@ -90,14 +103,17 @@ function preflight(opts, version, tag) {
   } catch {}
   const problems = [
     ...signingProblems({ identity, codesignIdentities: identities, env: ENV }),
-    ...preflightProblems({
-      porcelain: capture("git", ["status", "--porcelain", "--untracked-files=all"]),
-      signing: null,
-      ghAuthed: succeeds("gh", ["auth", "status"]),
-      tagExists: releaseExists(tag),
-      replace: opts.replace,
-      tag,
-    }),
+    // A local build publishes nothing, so git, gh and the tag don't matter.
+    ...(opts.local
+      ? []
+      : preflightProblems({
+          porcelain: capture("git", ["status", "--porcelain", "--untracked-files=all"]),
+          signing: null,
+          ghAuthed: succeeds("gh", ["auth", "status"]),
+          tagExists: releaseExists(tag),
+          replace: opts.replace,
+          tag,
+        })),
   ];
   if (problems.length) fail(`Cannot publish ${version}:\n\n- ${problems.join("\n\n- ")}`);
 
@@ -190,7 +206,8 @@ function main() {
   const current = JSON.parse(fs.readFileSync(PKG_PATH, "utf8")).version;
   const version = nextVersion(current, opts.kind);
   const tag = `v${version}`;
-  console.log(`\n=== ${opts.dryRun ? "Dry run: " : ""}Publishing ScottySpeaks ${current} -> ${version} ===\n`);
+  const verb = opts.local ? "Building (local, not published)" : "Publishing";
+  console.log(`\n=== ${opts.dryRun ? "Dry run: " : ""}${verb} ScottySpeaks ${current} -> ${version} ===\n`);
 
   preflight(opts, version, tag);
 
@@ -199,7 +216,9 @@ function main() {
     if (opts.kind !== "none") console.log(`  - commit "release: ScottySpeaks ${version}"`);
     console.log(`  - build, sign with Developer ID (Team ${identity.teamId}), notarize and staple the app and DMG`);
     console.log("  - verify codesign/spctl/stapler and scan the bundle for keys");
-    console.log(`  - push tag ${tag} only and create the GitHub release with the zip, DMG and latest.json`);
+    if (!opts.local) {
+      console.log(`  - push tag ${tag} only and create the GitHub release with the zip, DMG and latest.json`);
+    }
     return;
   }
 
@@ -211,12 +230,27 @@ function main() {
   } catch {
     fail(
       `Build or notarization failed. ${opts.kind === "none" ? "" : `The bump is committed as ${releaseCommit.slice(0, 7)}; `}` +
-        "fix it and rerun with `npm run publish -- none`."
+        `fix it and rerun with \`${opts.local ? "npm run release" : "npm run publish -- none"}\`.`
     );
   }
   const dmg = findDmg(version);
-  notarizeDmg(dmg);
+  try {
+    notarizeDmg(dmg);
+  } catch {
+    fail("Notarizing or stapling the DMG failed (see notarytool's output above).");
+  } finally {
+    // Notarization is over: the key file goes now, not at exit.
+    apiKey.cleanup();
+  }
   verifyBuild(version, dmg);
+
+  if (opts.local) {
+    console.log(`\n=== Built ScottySpeaks ${version} (signed, notarized, stapled; not published) ===`);
+    console.log(`App : ${PACKED_APP}`);
+    console.log(`DMG : ${dmg}`);
+    run("spctl", ["--assess", "--type", "execute", "-vv", PACKED_APP]); // prints "source=Notarized Developer ID"
+    return;
+  }
 
   const stage = fs.mkdtempSync(path.join(os.tmpdir(), "ss3-pub-"));
   const zipName = `${identity.zipPrefix}-${version}.zip`;

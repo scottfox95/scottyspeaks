@@ -63,6 +63,7 @@
     "!**/node_modules/**/*.ts",
     "!**/node_modules/**/*.map",
     "!**/node_modules/**/CHANGELOG*",
+    "!**/node_modules/**/*.md",
     "!**/node_modules/**/.github/**"
   ],
   "asarUnpack": [
@@ -118,11 +119,13 @@
       "LSMinimumSystemVersion": "14.0",
       "NSMicrophoneUsageDescription": "ScottySpeaks listens only while you hold the dictation key, and turns your speech into text on this Mac.",
       "NSAccessibilityUsageDescription": "ScottySpeaks types your dictation into the app you're using.",
+      "NSAppleEventsUsageDescription": "ScottySpeaks asks System Events which app is in front and pastes your dictation there.",
       "NSScreenCaptureUsageDescription": "ScottySpeaks captures system audio for calls you choose to record, and your screen when you start a screen recording.",
       "NSAudioCaptureUsageDescription": "ScottySpeaks captures call audio when you start recording."
     }
   },
   "dmg": {
+    "sign": true,
     "title": "ScottySpeaks",
     "icon": "src/assets/icon.icns",
     "window": {

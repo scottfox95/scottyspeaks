@@ -23,5 +23,14 @@
     <!-- Microphone for dictation -->
     <key>com.apple.security.device.audio-input</key>
     <true/>
+
+    <!--
+      Apple Events. The paste fallback, the frontmost-app lookup and the
+      text-edit monitor run osascript against System Events; under the
+      hardened runtime those events are refused (-1743) without this, because
+      TCC attributes them to ScottySpeaks. Paired with NSAppleEventsUsageDescription.
+    -->
+    <key>com.apple.security.automation.apple-events</key>
+    <true/>
 </dict>
 </plist>
