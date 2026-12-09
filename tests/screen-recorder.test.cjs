@@ -59,7 +59,19 @@ async function finish(ctx, child, stopped = '{"event":"stopped","duration":12,"h
 test("records, mixes both audio tracks into an mp4 and lists it", async (t) => {
   const ctx = setup(t);
   const child = await record(ctx, { source: { type: "window", id: 42 }, systemAudio: true, microphone: true });
-  assert.deepEqual(child.args.slice(1), ["--window", "42", "--system-audio", "--microphone"]);
+  assert.deepEqual(child.args.slice(1), [
+    "--window",
+    "42",
+    "--system-audio",
+    "--microphone",
+    // The default "Long session" preset, as before presets existed.
+    "--fps",
+    "15",
+    "--max-long-side",
+    "1920",
+    "--bitrate",
+    "1200000",
+  ]);
   assert.equal(ctx.recorder.status().recording, true);
   assert.equal(ctx.awake(), 1);
   await assert.rejects(ctx.recorder.start(), /already/);
@@ -121,6 +133,7 @@ test("refuses to start with too little disk and stops itself when space runs out
   child.emit("close", 0);
   const result = await ctx.recorder.stop().catch(() => null);
   assert.equal(result, null, "already finished");
+  await new Promise(setImmediate); // let the mixdown finish
   assert.equal(ctx.recorder.status().last.reason, "disk");
 });
 

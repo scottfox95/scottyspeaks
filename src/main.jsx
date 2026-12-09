@@ -15,6 +15,7 @@ const dictationAppImport = () => import("./App.jsx");
 const ControlPanel = React.lazy(controlPanelImport);
 const OnboardingFlow = React.lazy(onboardingFlowImport);
 const App = React.lazy(dictationAppImport);
+const CameraBubble = React.lazy(() => import("./components/camera/CameraBubble.tsx"));
 
 let root = null;
 
@@ -139,6 +140,20 @@ function LoadingFallback({ message }) {
 function mountApp() {
   if (!root) {
     root = ReactDOM.createRoot(document.getElementById("root"));
+  }
+  // The screen-recording camera bubble is its own small window: no settings,
+  // speech or onboarding, just the camera.
+  if (window.location.search.includes("cameraBubble=true")) {
+    root.render(
+      <React.StrictMode>
+        <I18nextProvider i18n={i18n}>
+          <Suspense fallback={null}>
+            <CameraBubble />
+          </Suspense>
+        </I18nextProvider>
+      </React.StrictMode>
+    );
+    return;
   }
   root.render(
     <React.StrictMode>

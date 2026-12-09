@@ -121,7 +121,8 @@
       "NSAccessibilityUsageDescription": "ScottySpeaks types your dictation into the app you're using.",
       "NSAppleEventsUsageDescription": "ScottySpeaks asks System Events which app is in front and pastes your dictation there.",
       "NSScreenCaptureUsageDescription": "ScottySpeaks captures system audio for calls you choose to record, and your screen when you start a screen recording.",
-      "NSAudioCaptureUsageDescription": "ScottySpeaks captures call audio when you start recording."
+      "NSAudioCaptureUsageDescription": "ScottySpeaks captures call audio when you start recording.",
+      "NSCameraUsageDescription": "ScottySpeaks shows your camera in a bubble on screen recordings, and saves it as its own file, only when you turn the camera on."
     }
   },
   "dmg": {

@@ -1570,6 +1570,55 @@
     "stalled": "Il file ha smesso di crescere. La registrazione potrebbe non essere salvata.",
     "fellBack": "La finestra scelta non era disponibile, quindi ScottySpeaks registra lo schermo su cui si trovava.",
     "windowNote": "Se la finestra è ridotta a icona, in un altro Spazio o chiusa all'avvio, ScottySpeaks registra il suo schermo.",
+    "quality": {
+      "label": "Qualità",
+      "long": "Sessione lunga (15 fps, fino a 1920 px)",
+      "demo30": "Demo (30 fps, risoluzione piena)",
+      "demo60": "Demo (60 fps, risoluzione piena)",
+      "estimate": "Fino a circa {{total}} MB al minuto · {{width}}×{{height}} a {{fps}} fps.",
+      "estimateParts": "(schermo {{screen}} MB, schermo senza bolla {{clean}} MB, videocamera {{camera}} MB)",
+      "demoHelp": "Per le demo di prodotto: piena risoluzione Retina, così il testo resta nitido quando il video viene ingrandito o ridimensionato. Uno schermo fermo registra molto meno della stima. Il file viene scritto durante la registrazione, quindi un arresto anomalo conserva tutto tranne gli ultimi secondi.",
+      "recordingDemo": "Qualità demo · {{fps}} fps"
+    },
+    "camera": {
+      "toggle": "Bolla videocamera",
+      "device": "Videocamera",
+      "defaultDevice": "Videocamera predefinita",
+      "unnamed": "Videocamera {{index}}",
+      "size": "Dimensione",
+      "sizes": {
+        "small": "Piccola",
+        "medium": "Media",
+        "large": "Grande"
+      },
+      "shape": "Forma",
+      "shapes": {
+        "circle": "Cerchio",
+        "rounded": "Quadrato arrotondato"
+      },
+      "cleanCopy": "Salva anche lo schermo senza la bolla",
+      "help": "Trascina la bolla dove vuoi; passaci sopra con il puntatore per ridimensionarla o nasconderla. Appare nella registrazione e la videocamera viene salvata anche come file a sé. Le registrazioni con videocamera vengono salvate in una cartella.",
+      "windowNote": "La bolla appare solo nelle registrazioni dell’intero schermo. Registrando una singola finestra la videocamera resta fuori.",
+      "recording": "La videocamera viene registrata in un file a sé",
+      "failed": "La videocamera si è fermata ({{error}}). La registrazione dello schermo continua.",
+      "notSaved": "Il file della videocamera non è stato salvato: {{error}}",
+      "cleanNotSaved": "La copia senza bolla non è stata salvata: {{error}}",
+      "permission": {
+        "title": "Il permesso per la videocamera è disattivato",
+        "body": "macOS ha impedito a ScottySpeaks di usare la videocamera. Apri Impostazioni di Sistema → Privacy e sicurezza → Videocamera, attiva ScottySpeaks, poi chiudi e riapri ScottySpeaks.",
+        "open": "Apri Impostazioni di Sistema"
+      },
+      "bubble": {
+        "size": "Cambia dimensione",
+        "shape": "Cambia forma",
+        "hide": "Nascondi videocamera",
+        "starting": "Avvio della videocamera…",
+        "permission": "L’accesso alla videocamera è disattivato",
+        "missing": "Nessuna videocamera trovata",
+        "failed": "Impossibile avviare la videocamera",
+        "lost": "La videocamera è stata scollegata"
+      }
+    },
     "demo": {
       "start": "Registra demo",
       "help": "Registra l'intero schermo con audio di sistema e microfono, più una registrazione della chiamata di riserva. Se una fallisce, l'altra continua.",
@@ -1580,6 +1629,14 @@
     }
   },
   "recordingAlerts": {
+    "cameraFailed": {
+      "title": "La videocamera ha smesso di registrare",
+      "body": "La registrazione dello schermo continua. ({{message}})"
+    },
+    "cameraStalled": {
+      "title": "Il file della videocamera non viene salvato",
+      "body": "Il file della videocamera ha smesso di crescere. La registrazione dello schermo continua."
+    },
     "dismiss": "Ignora",
     "keepRecording": "Continua a registrare",
     "autoStopWarning": {

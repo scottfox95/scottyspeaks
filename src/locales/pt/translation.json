@@ -1570,6 +1570,55 @@
     "stalled": "O arquivo parou de crescer. Esta gravação pode não estar sendo salva.",
     "fellBack": "A janela escolhida não estava disponível, então o ScottySpeaks está gravando a tela em que ela estava.",
     "windowNote": "Se a janela estiver minimizada, em outro Espaço ou fechada ao iniciar, o ScottySpeaks grava a tela dela.",
+    "quality": {
+      "label": "Qualidade",
+      "long": "Sessão longa (15 fps, até 1920 px)",
+      "demo30": "Demo (30 fps, resolução total)",
+      "demo60": "Demo (60 fps, resolução total)",
+      "estimate": "Até cerca de {{total}} MB por minuto · {{width}}×{{height}} a {{fps}} fps.",
+      "estimateParts": "(tela {{screen}} MB, tela sem bolha {{clean}} MB, câmera {{camera}} MB)",
+      "demoHelp": "Para demos de produto: resolução Retina total, para o texto continuar nítido quando o vídeo for ampliado ou redimensionado. Uma tela parada grava bem menos que a estimativa. O arquivo é gravado durante a gravação, então uma falha mantém tudo exceto os últimos segundos.",
+      "recordingDemo": "Qualidade demo · {{fps}} fps"
+    },
+    "camera": {
+      "toggle": "Bolha da câmera",
+      "device": "Câmera",
+      "defaultDevice": "Câmera padrão",
+      "unnamed": "Câmera {{index}}",
+      "size": "Tamanho",
+      "sizes": {
+        "small": "Pequeno",
+        "medium": "Médio",
+        "large": "Grande"
+      },
+      "shape": "Formato",
+      "shapes": {
+        "circle": "Círculo",
+        "rounded": "Quadrado arredondado"
+      },
+      "cleanCopy": "Salvar também a tela sem a bolha",
+      "help": "Arraste a bolha para qualquer lugar; passe o mouse sobre ela para mudar o tamanho ou ocultá-la. Ela aparece na gravação, e a câmera também é salva como arquivo próprio. Gravações com câmera são salvas como pasta.",
+      "windowNote": "A bolha só aparece em gravações da tela inteira. Gravar uma única janela deixa a câmera de fora.",
+      "recording": "A câmera está sendo gravada em arquivo próprio",
+      "failed": "A câmera parou ({{error}}). A gravação da tela continua.",
+      "notSaved": "O arquivo da câmera não foi salvo: {{error}}",
+      "cleanNotSaved": "A cópia sem a bolha não foi salva: {{error}}",
+      "permission": {
+        "title": "A permissão da câmera está desativada",
+        "body": "O macOS impediu o ScottySpeaks de usar a câmera. Abra Ajustes do Sistema → Privacidade e Segurança → Câmera, ative o ScottySpeaks e depois feche e reabra o ScottySpeaks.",
+        "open": "Abrir Ajustes do Sistema"
+      },
+      "bubble": {
+        "size": "Mudar tamanho",
+        "shape": "Mudar formato",
+        "hide": "Ocultar câmera",
+        "starting": "Iniciando câmera…",
+        "permission": "O acesso à câmera está desativado",
+        "missing": "Nenhuma câmera encontrada",
+        "failed": "Não foi possível iniciar a câmera",
+        "lost": "A câmera foi desconectada"
+      }
+    },
     "demo": {
       "start": "Gravar demo",
       "help": "Grava a tela inteira com áudio do sistema e microfone, mais uma gravação de chamada como backup. Se uma falhar, a outra continua.",
@@ -1580,6 +1629,14 @@
     }
   },
   "recordingAlerts": {
+    "cameraFailed": {
+      "title": "A câmera parou de gravar",
+      "body": "A gravação da tela continua. ({{message}})"
+    },
+    "cameraStalled": {
+      "title": "O arquivo da câmera não está sendo salvo",
+      "body": "O arquivo da câmera parou de crescer. A gravação da tela continua."
+    },
     "dismiss": "Dispensar",
     "keepRecording": "Continuar gravando",
     "autoStopWarning": {

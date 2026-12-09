@@ -1570,6 +1570,55 @@
     "stalled": "Le fichier ne grossit plus. Cet enregistrement n'est peut-être pas sauvegardé.",
     "fellBack": "La fenêtre choisie n'était pas disponible ; ScottySpeaks enregistre l'écran où elle se trouvait.",
     "windowNote": "Si la fenêtre est réduite, sur un autre Space ou fermée au démarrage, ScottySpeaks enregistre son écran à la place.",
+    "quality": {
+      "label": "Qualité",
+      "long": "Longue session (15 i/s, jusqu’à 1920 px)",
+      "demo30": "Démo (30 i/s, pleine résolution)",
+      "demo60": "Démo (60 i/s, pleine résolution)",
+      "estimate": "Jusqu’à environ {{total}} Mo par minute · {{width}}×{{height}} à {{fps}} i/s.",
+      "estimateParts": "(écran {{screen}} Mo, écran sans bulle {{clean}} Mo, caméra {{camera}} Mo)",
+      "demoHelp": "Pour les démos produit : pleine résolution Retina, pour que le texte reste net quand la vidéo est zoomée ou redimensionnée. Un écran immobile enregistre bien moins que l’estimation. Le fichier est écrit pendant l’enregistrement : un plantage conserve tout sauf les dernières secondes.",
+      "recordingDemo": "Qualité démo · {{fps}} i/s"
+    },
+    "camera": {
+      "toggle": "Bulle caméra",
+      "device": "Caméra",
+      "defaultDevice": "Caméra par défaut",
+      "unnamed": "Caméra {{index}}",
+      "size": "Taille",
+      "sizes": {
+        "small": "Petite",
+        "medium": "Moyenne",
+        "large": "Grande"
+      },
+      "shape": "Forme",
+      "shapes": {
+        "circle": "Cercle",
+        "rounded": "Carré arrondi"
+      },
+      "cleanCopy": "Enregistrer aussi l’écran sans la bulle",
+      "help": "Faites glisser la bulle où vous voulez ; survolez-la pour la redimensionner ou la masquer. Elle apparaît dans l’enregistrement, et la caméra est aussi enregistrée dans son propre fichier. Les enregistrements avec caméra sont enregistrés dans un dossier.",
+      "windowNote": "La bulle n’apparaît que dans les enregistrements de l’écran entier. L’enregistrement d’une seule fenêtre exclut la caméra.",
+      "recording": "La caméra est enregistrée dans son propre fichier",
+      "failed": "La caméra s’est arrêtée ({{error}}). L’enregistrement de l’écran continue.",
+      "notSaved": "Le fichier de la caméra n’a pas été enregistré : {{error}}",
+      "cleanNotSaved": "La copie sans la bulle n’a pas été enregistrée : {{error}}",
+      "permission": {
+        "title": "L’autorisation caméra est désactivée",
+        "body": "macOS a empêché ScottySpeaks d’utiliser la caméra. Ouvrez Réglages Système → Confidentialité et sécurité → Caméra, activez ScottySpeaks, puis quittez et rouvrez ScottySpeaks.",
+        "open": "Ouvrir Réglages Système"
+      },
+      "bubble": {
+        "size": "Changer la taille",
+        "shape": "Changer la forme",
+        "hide": "Masquer la caméra",
+        "starting": "Démarrage de la caméra…",
+        "permission": "L’accès à la caméra est désactivé",
+        "missing": "Aucune caméra trouvée",
+        "failed": "La caméra n’a pas pu démarrer",
+        "lost": "La caméra a été déconnectée"
+      }
+    },
     "demo": {
       "start": "Enregistrer une démo",
       "help": "Enregistre l'écran entier avec l'audio système et le micro, plus un enregistrement d'appel de secours. Si l'un échoue, l'autre continue.",
@@ -1580,6 +1629,14 @@
     }
   },
   "recordingAlerts": {
+    "cameraFailed": {
+      "title": "La caméra a arrêté d’enregistrer",
+      "body": "L’enregistrement de l’écran continue. ({{message}})"
+    },
+    "cameraStalled": {
+      "title": "Le fichier de la caméra ne s’enregistre pas",
+      "body": "Le fichier de la caméra ne grossit plus. L’enregistrement de l’écran continue."
+    },
     "dismiss": "Ignorer",
     "keepRecording": "Continuer l'enregistrement",
     "autoStopWarning": {
