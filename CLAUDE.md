@@ -663,6 +663,18 @@ Screen recordings page (sidebar / ⌘4) → `src/components/screen/ScreenRecordi
 - Guards: refuses to start with <2 GB free, stops itself below 1 GB (checked every 30s), `powerSaveBlocker("prevent-app-suspension")` while recording, `before-quit` finalizes first. If SS2 crashes, the helper sees stdin EOF and finalizes on its own.
 - Permission: TCC refusal surfaces as `SCStreamError.userDeclined` → `code: "permission"` → the page shows guidance and opens `Privacy_ScreenCapture`. Running the helper from a terminal fails with that error; TCC belongs to the signed SS2 app, so real tests go through a packed build.
 
+**Quality presets** (`src/helpers/screenQuality.js`, the single source of truth; the helper takes `--fps`, `--max-long-side`, `--bitrate` or `--bits-per-pixel/--min-bitrate/--max-bitrate`):
+- "Long session" (default) is the original setting.
+- "Demo" records native Retina pixels (capped at HEVC's 8192) at 30 or 60 fps, at 0.05 bits/pixel/frame clamped to 6–40 Mbps, with a keyframe every 2 s.
+- The page shows an upper-bound MB/min estimate (`screenRecordings:estimate`). A still screen sends no frames, so demo files are variable frame rate.
+
+**Camera bubble** (`src/helpers/cameraBubble.js`, renderer `src/components/camera/CameraBubble.tsx`, loaded as `index.html?cameraBubble=true`):
+- It's a transparent, always-on-top (`screen-saver` level) panel window: circle or rounded square, three sizes, draggable, hover controls. Display recordings capture it like any window; single-window recordings can't include it.
+- The bubble records the full, unmirrored camera with MediaRecorder (MP4/H.264 preferred, WebM fallback). It streams 1 s chunks over `cameraBubble:chunk` to `CameraFileWriter`, which writes them in order.
+- With the camera on, a take is a folder: `Screen.mp4`, `Screen (no camera).mp4`, `Camera.mp4`, `session.json` (camera start offset, sizes). The clean copy is a second ScreenCaptureKit stream with the bubble window excluded (`--clean-output`, `--exclude-window`, from `getMediaSourceId()`); its failure is a warning only. The camera file carries the mic, so it can be aligned by audio.
+- Camera failures and stalls raise `cameraFailed` / `cameraStalled` alerts and never stop the screen. The camera stops with the screen helper, and quit waits for all three files.
+- Needs `NSCameraUsageDescription` and `com.apple.security.device.camera` (main and inherit entitlements). The camera is off at every launch. `--use-fake-device-for-media-stream` skips the TCC ask, for tests.
+
 ### Overlay v2: destination card (Direction B)
 - `App.jsx` shows `components/overlay/DestinationCard.jsx` whenever `overlayStateFor()` (in `overlayState.js`) returns a state. That is listening / transcribing / polishing, or the outcome kinds pasted / clipboard / manual / failed / cancelled. Otherwise it shows the round button.
 - `useAudioRecording(toast, { card: true })` supplies `levels` (28 × 100 ms), `targetApp`, `startedAt`, `outcome` and `dismissOutcome`. In card mode, dictation outcomes go to the card, not toasts. `POLISH_UNAVAILABLE` and voice-command results stay toasts.

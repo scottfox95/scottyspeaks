@@ -304,6 +304,7 @@ declare global {
       recordingAlerts: import("./recordingAlerts").RecordingAlertsAPI;
       captures: import("./capture").CaptureAPI;
       screenRecordings: import("./screenRecording").ScreenRecordingAPI;
+      cameraBubble?: import("./screenRecording").CameraBubbleAPI;
       // Basic window operations
       captureRecordingTarget: () => Promise<{ available: boolean; token: string | null; reason?: string }>;
       releaseRecordingTarget: (token: string) => Promise<void>;

@@ -11,6 +11,8 @@ import {
   ShieldAlert,
   MonitorPlay,
   Presentation,
+  Folder,
+  Video,
 } from "lucide-react";
 import RecordingAlertBanner from "../RecordingAlertBanner";
 import { startGatedPolling } from "../../utils/pollingGate.mjs";
@@ -24,7 +26,58 @@ import type {
   ScreenRecordingFile,
   ScreenDisplay,
   ScreenWindow,
+  ScreenQuality,
+  ScreenRecordingEstimate,
+  CameraBubbleState,
+  CameraBubbleSize,
+  CameraBubbleShape,
 } from "../../types/screenRecording";
+
+type QualityChoice = "long" | "demo30" | "demo60";
+const QUALITY: Record<QualityChoice, ScreenQuality> = {
+  long: { preset: "long" },
+  demo30: { preset: "demo", fps: 30 },
+  demo60: { preset: "demo", fps: 60 },
+};
+const SIZES: CameraBubbleSize[] = ["small", "medium", "large"];
+const SHAPES: CameraBubbleShape[] = ["circle", "rounded"];
+
+// A small segmented control for the bubble's size and shape.
+function Segmented<T extends string>({
+  value,
+  options,
+  label,
+  disabled,
+  onChange,
+}: {
+  value: T;
+  options: { value: T; label: string }[];
+  label: string;
+  disabled?: boolean;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded border border-border p-0.5">
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          role="radio"
+          aria-checked={value === option.value}
+          disabled={disabled}
+          onClick={() => onChange(option.value)}
+          className={`rounded px-2.5 py-1 text-xs transition-colors ${
+            value === option.value
+              ? "bg-primary text-primary-foreground"
+              : "text-muted-foreground hover:bg-muted"
+          }`}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 class ScreenRecordingError extends Error {
   code: string | null;
@@ -78,15 +131,20 @@ export default function ScreenRecordingsView() {
   const [source, setSource] = useState("display:");
   const [prefs, setPrefs] = useState(() => {
     try {
+      const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
       return {
         systemAudio: true,
         microphone: true,
-        ...JSON.parse(localStorage.getItem(PREFS_KEY) || "{}"),
+        cleanCopy: true,
+        ...saved,
+        quality: (Object.hasOwn(QUALITY, saved.quality) ? saved.quality : "long") as QualityChoice,
       };
     } catch {
-      return { systemAudio: true, microphone: true };
+      return { systemAudio: true, microphone: true, cleanCopy: true, quality: "long" as QualityChoice };
     }
   });
+  const [camera, setCamera] = useState<CameraBubbleState | null>(null);
+  const [estimate, setEstimate] = useState<ScreenRecordingEstimate | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [permissionProblem, setPermissionProblem] = useState(false);
@@ -124,6 +182,9 @@ export default function ScreenRecordingsView() {
         setStatus(next);
         const callStatus = await window.electronAPI.meetings?.captureStatus();
         if (callStatus?.success) setCall(callStatus.data);
+        // The bubble's own controls (size, shape, hide) change it from outside this page.
+        const cameraState = await api.cameraState();
+        if (cameraState.success) setCamera(cameraState.data);
         setNow(Date.now());
         const busyNow = next.recording || next.finalizing;
         if (previous && !busyNow) void refreshFiles().catch(() => {});
@@ -139,6 +200,43 @@ export default function ScreenRecordingsView() {
       localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
     } catch {}
   }, [prefs]);
+
+  const sourceArg = () => {
+    const [type, id] = source.split(":");
+    return id ? { type: type as "display" | "window", id: Number(id) } : undefined;
+  };
+  const cameraOn = !!camera?.enabled && !source.startsWith("window:");
+
+  useEffect(() => {
+    const [type, id] = source.split(":");
+    let alive = true;
+    void unwrap(
+      api.estimate({
+        quality: QUALITY[prefs.quality as QualityChoice],
+        source: id ? { type: type as "display" | "window", id: Number(id) } : undefined,
+        systemAudio: prefs.systemAudio,
+        microphone: prefs.microphone,
+        camera: cameraOn,
+        cleanCopy: prefs.cleanCopy,
+      })
+    )
+      .then((value) => alive && setEstimate(value))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [api, source, prefs, cameraOn]);
+
+  const changeCamera = (value: Parameters<typeof api.setCamera>[0]) =>
+    act(async () => {
+      setCamera(await unwrap(api.setCamera(value)));
+    });
+
+  const startOptions = () => ({
+    quality: QUALITY[prefs.quality as QualityChoice],
+    camera: cameraOn,
+    cleanCopy: prefs.cleanCopy,
+  });
 
   const act = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -162,12 +260,12 @@ export default function ScreenRecordingsView() {
 
   const start = () =>
     act(async () => {
-      const [type, id] = source.split(":");
       const next = await unwrap(
         api.start({
-          source: id ? { type: type as "display" | "window", id: Number(id) } : undefined,
+          source: sourceArg(),
           systemAudio: prefs.systemAudio,
           microphone: prefs.microphone,
+          ...startOptions(),
         })
       );
       setPermissionProblem(false);
@@ -180,7 +278,7 @@ export default function ScreenRecordingsView() {
     act(async () => {
       const meetings = window.electronAPI.meetings;
       const [screen, backup] = await Promise.allSettled([
-        unwrap(api.start({ systemAudio: true, microphone: true })),
+        unwrap(api.start({ systemAudio: true, microphone: true, ...startOptions(), camera: !!camera?.enabled })),
         (async () => {
           const created = await callData(meetings.create());
           return callData(meetings.startCapture({ id: created.id }));
@@ -216,6 +314,9 @@ export default function ScreenRecordingsView() {
 
   const last = status.last;
   const recording = status.recording;
+  const cameraPermissionProblem =
+    !!camera && (camera.error?.code === "permission" || camera.permission === "denied");
+  const qualityChoice = prefs.quality as QualityChoice;
   const elapsed = recording && status.startedAt ? (now - status.startedAt) / 1000 : 0;
   const unavailable = config && !config.available;
 
@@ -256,6 +357,28 @@ export default function ScreenRecordingsView() {
         </section>
       )}
 
+      {cameraPermissionProblem && (
+        <section
+          role="alert"
+          className="flex flex-col gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4"
+        >
+          <div className="flex items-start gap-3">
+            <ShieldAlert size={18} className="mt-0.5 shrink-0 text-destructive" />
+            <div className="flex flex-col gap-1">
+              <p className="text-sm font-medium">{t("screenRecordings.camera.permission.title")}</p>
+              <p className="text-sm text-muted-foreground">
+                {t("screenRecordings.camera.permission.body")}
+              </p>
+            </div>
+          </div>
+          <div className="flex gap-2 pl-7">
+            <Button size="sm" onClick={() => void api.openCameraSettings()}>
+              {t("screenRecordings.camera.permission.open")}
+            </Button>
+          </div>
+        </section>
+      )}
+
       <section className="flex flex-col gap-4 rounded-lg border border-border bg-card p-5 shadow-[var(--shadow-card)]">
         {recording ? (
           <div className="flex flex-wrap items-center gap-4" aria-live="polite">
@@ -278,6 +401,21 @@ export default function ScreenRecordingsView() {
               {status.fellBack && (
                 <span className="text-xs text-amber-600">{t("screenRecordings.fellBack")}</span>
               )}
+              {status.quality?.preset === "demo" && (
+                <span className="text-xs text-muted-foreground">
+                  {t("screenRecordings.quality.recordingDemo", { fps: status.quality.fps })}
+                </span>
+              )}
+              {status.camera &&
+                (status.camera.error ? (
+                  <span className="text-xs text-amber-600">
+                    {t("screenRecordings.camera.failed", { error: status.camera.error })}
+                  </span>
+                ) : (
+                  <span className="text-xs text-muted-foreground">
+                    {t("screenRecordings.camera.recording")}
+                  </span>
+                ))}
             </div>
             <Button
               variant="destructive"
@@ -355,6 +493,116 @@ export default function ScreenRecordingsView() {
                 {t("screenRecordings.microphone")}
               </label>
             </div>
+            <div className="flex flex-col gap-1">
+              <label className="flex max-w-sm flex-col gap-1 text-xs">
+                {t("screenRecordings.quality.label")}
+                <select
+                  className="rounded border border-border bg-background p-2 text-sm"
+                  value={qualityChoice}
+                  disabled={busy}
+                  onChange={(e) => setPrefs({ ...prefs, quality: e.target.value as QualityChoice })}
+                >
+                  <option value="long">{t("screenRecordings.quality.long")}</option>
+                  <option value="demo30">{t("screenRecordings.quality.demo30")}</option>
+                  <option value="demo60">{t("screenRecordings.quality.demo60")}</option>
+                </select>
+              </label>
+              {estimate && (
+                <p className="text-xs text-muted-foreground" aria-live="polite">
+                  {t("screenRecordings.quality.estimate", {
+                    total: estimate.totalMbPerMinute,
+                    width: estimate.width,
+                    height: estimate.height,
+                    fps: estimate.fps,
+                  })}
+                  {(estimate.cameraMbPerMinute > 0 || estimate.cleanMbPerMinute > 0) &&
+                    ` ${t("screenRecordings.quality.estimateParts", {
+                      screen: estimate.screenMbPerMinute,
+                      clean: estimate.cleanMbPerMinute,
+                      camera: estimate.cameraMbPerMinute,
+                    })}`}
+                </p>
+              )}
+            </div>
+            {config?.cameraAvailable && camera && (
+              <div className="flex flex-col gap-3 border-t border-border pt-4">
+                <label className="flex items-center gap-3 text-sm">
+                  <Toggle
+                    checked={camera.enabled}
+                    disabled={busy}
+                    ariaLabel={t("screenRecordings.camera.toggle")}
+                    onChange={(enabled) => void changeCamera({ enabled })}
+                  />
+                  <Video size={16} className="text-muted-foreground" />
+                  {t("screenRecordings.camera.toggle")}
+                </label>
+                {camera.enabled && (
+                  <div className="flex flex-col gap-3 pl-14">
+                    <div className="flex flex-wrap items-end gap-4">
+                      <label className="flex min-w-48 flex-col gap-1 text-xs">
+                        {t("screenRecordings.camera.device")}
+                        <select
+                          className="rounded border border-border bg-background p-2 text-sm"
+                          value={camera.deviceId}
+                          disabled={busy}
+                          onChange={(e) => void changeCamera({ deviceId: e.target.value })}
+                        >
+                          <option value="">{t("screenRecordings.camera.defaultDevice")}</option>
+                          {camera.devices.map((device, index) => (
+                            <option key={device.deviceId} value={device.deviceId}>
+                              {device.label || t("screenRecordings.camera.unnamed", { index: index + 1 })}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <div className="flex flex-col gap-1 text-xs">
+                        {t("screenRecordings.camera.size")}
+                        <Segmented
+                          label={t("screenRecordings.camera.size")}
+                          value={camera.size}
+                          disabled={busy}
+                          options={SIZES.map((value) => ({
+                            value,
+                            label: t(`screenRecordings.camera.sizes.${value}`),
+                          }))}
+                          onChange={(size) => void changeCamera({ size })}
+                        />
+                      </div>
+                      <div className="flex flex-col gap-1 text-xs">
+                        {t("screenRecordings.camera.shape")}
+                        <Segmented
+                          label={t("screenRecordings.camera.shape")}
+                          value={camera.shape}
+                          disabled={busy}
+                          options={SHAPES.map((value) => ({
+                            value,
+                            label: t(`screenRecordings.camera.shapes.${value}`),
+                          }))}
+                          onChange={(shape) => void changeCamera({ shape })}
+                        />
+                      </div>
+                    </div>
+                    <label className="flex items-center gap-3 text-sm">
+                      <Toggle
+                        checked={prefs.cleanCopy}
+                        disabled={busy}
+                        ariaLabel={t("screenRecordings.camera.cleanCopy")}
+                        onChange={(cleanCopy) => setPrefs({ ...prefs, cleanCopy })}
+                      />
+                      {t("screenRecordings.camera.cleanCopy")}
+                    </label>
+                    {camera.error && camera.error.code !== "permission" && (
+                      <p className="text-xs text-destructive">{camera.error.message}</p>
+                    )}
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      {source.startsWith("window:")
+                        ? t("screenRecordings.camera.windowNote")
+                        : t("screenRecordings.camera.help")}
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-3">
               <Button
                 disabled={busy || !!unavailable || status.finalizing}
@@ -387,7 +635,11 @@ export default function ScreenRecordingsView() {
               )}
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              {unavailable ? t("screenRecordings.unavailable") : t("screenRecordings.help")}
+              {unavailable
+                ? t("screenRecordings.unavailable")
+                : qualityChoice === "long"
+                  ? t("screenRecordings.help")
+                  : t("screenRecordings.quality.demoHelp")}
             </p>
             {source.startsWith("window:") && (
               <p className="text-xs leading-relaxed text-muted-foreground">
@@ -450,6 +702,16 @@ export default function ScreenRecordingsView() {
           {last.file ? t("screenRecordings.endedEarly", { error: last.error }) : last.error}
         </p>
       )}
+      {!recording && last?.cameraError && (
+        <p role="status" className="text-sm text-amber-600">
+          {t("screenRecordings.camera.notSaved", { error: last.cameraError })}
+        </p>
+      )}
+      {!recording && last?.cleanError && (
+        <p role="status" className="text-sm text-amber-600">
+          {t("screenRecordings.camera.cleanNotSaved", { error: last.cleanError })}
+        </p>
+      )}
 
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
@@ -471,7 +733,11 @@ export default function ScreenRecordingsView() {
           <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
             {files.map((file) => (
               <li key={file.name} className="flex items-center gap-3 px-4 py-3">
-                <MonitorPlay size={16} className="shrink-0 text-muted-foreground" />
+                {file.files ? (
+                  <Folder size={16} className="shrink-0 self-start text-muted-foreground" />
+                ) : (
+                  <MonitorPlay size={16} className="shrink-0 text-muted-foreground" />
+                )}
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-sm">{file.name}</span>
                   <span className="text-xs text-muted-foreground">
@@ -479,6 +745,24 @@ export default function ScreenRecordingsView() {
                     {megabytes(file.bytes)}
                     {file.name.endsWith(".mov") && ` · ${t("screenRecordings.unmixed")}`}
                   </span>
+                  {file.files && (
+                    <div className="mt-1 flex flex-wrap gap-1.5">
+                      {file.files.map((inner) => (
+                        <button
+                          key={inner.name}
+                          type="button"
+                          title={t("screenRecordings.play")}
+                          className="flex items-center gap-1 rounded border border-border px-2 py-0.5 text-xs hover:bg-muted"
+                          onClick={() =>
+                            void act(() => unwrap(api.open({ name: file.name, file: inner.name })))
+                          }
+                        >
+                          <Play size={12} />
+                          {inner.name} · {megabytes(inner.bytes)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <Button
                   size="icon"

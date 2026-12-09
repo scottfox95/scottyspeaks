@@ -1570,6 +1570,55 @@
     "stalled": "El archivo dejó de crecer. Puede que esta grabación no se esté guardando.",
     "fellBack": "La ventana elegida no estaba disponible, así que ScottySpeaks graba la pantalla en la que estaba.",
     "windowNote": "Si la ventana está minimizada, en otro Espacio o cerrada al empezar, ScottySpeaks graba su pantalla.",
+    "quality": {
+      "label": "Calidad",
+      "long": "Sesión larga (15 fps, hasta 1920 px)",
+      "demo30": "Demo (30 fps, resolución completa)",
+      "demo60": "Demo (60 fps, resolución completa)",
+      "estimate": "Hasta unos {{total}} MB por minuto · {{width}}×{{height}} a {{fps}} fps.",
+      "estimateParts": "(pantalla {{screen}} MB, pantalla sin burbuja {{clean}} MB, cámara {{camera}} MB)",
+      "demoHelp": "Para demos de producto: resolución Retina completa, para que el texto siga nítido al ampliar o escalar el vídeo. Una pantalla quieta ocupa mucho menos que la estimación. El archivo se escribe mientras graba, así que un fallo conserva todo salvo los últimos segundos.",
+      "recordingDemo": "Calidad demo · {{fps}} fps"
+    },
+    "camera": {
+      "toggle": "Burbuja de cámara",
+      "device": "Cámara",
+      "defaultDevice": "Cámara predeterminada",
+      "unnamed": "Cámara {{index}}",
+      "size": "Tamaño",
+      "sizes": {
+        "small": "Pequeño",
+        "medium": "Mediano",
+        "large": "Grande"
+      },
+      "shape": "Forma",
+      "shapes": {
+        "circle": "Círculo",
+        "rounded": "Cuadrado redondeado"
+      },
+      "cleanCopy": "Guardar también la pantalla sin la burbuja",
+      "help": "Arrastra la burbuja a cualquier sitio; pasa el ratón por encima para cambiar su tamaño u ocultarla. Aparece en la grabación y la cámara se guarda también como archivo propio. Las grabaciones con cámara se guardan como carpeta.",
+      "windowNote": "La burbuja solo aparece al grabar la pantalla completa. Al grabar una sola ventana la cámara queda fuera.",
+      "recording": "La cámara se graba en su propio archivo",
+      "failed": "La cámara se detuvo ({{error}}). La grabación de pantalla continúa.",
+      "notSaved": "No se guardó el archivo de la cámara: {{error}}",
+      "cleanNotSaved": "No se guardó la copia sin la burbuja: {{error}}",
+      "permission": {
+        "title": "El permiso de cámara está desactivado",
+        "body": "macOS impidió que ScottySpeaks usara la cámara. Abre Ajustes del Sistema → Privacidad y seguridad → Cámara, activa ScottySpeaks y luego cierra y vuelve a abrir ScottySpeaks.",
+        "open": "Abrir Ajustes del Sistema"
+      },
+      "bubble": {
+        "size": "Cambiar tamaño",
+        "shape": "Cambiar forma",
+        "hide": "Ocultar cámara",
+        "starting": "Iniciando cámara…",
+        "permission": "El acceso a la cámara está desactivado",
+        "missing": "No se encontró ninguna cámara",
+        "failed": "No se pudo iniciar la cámara",
+        "lost": "La cámara se desconectó"
+      }
+    },
     "demo": {
       "start": "Grabar demo",
       "help": "Graba la pantalla completa con audio del sistema y micrófono, y además una grabación de llamada como respaldo. Si una falla, la otra sigue.",
@@ -1580,6 +1629,14 @@
     }
   },
   "recordingAlerts": {
+    "cameraFailed": {
+      "title": "La cámara dejó de grabar",
+      "body": "La grabación de pantalla continúa. ({{message}})"
+    },
+    "cameraStalled": {
+      "title": "El archivo de la cámara no se está guardando",
+      "body": "El archivo de la cámara dejó de crecer. La grabación de pantalla continúa."
+    },
     "dismiss": "Descartar",
     "keepRecording": "Seguir grabando",
     "autoStopWarning": {

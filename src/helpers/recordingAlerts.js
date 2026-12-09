@@ -43,6 +43,12 @@ const DEFAULTS = {
   startFailedScreen: ["Screen recording didn't start", "{{message}}"],
   failedCall: ["Call recording stopped unexpectedly", "{{message}}"],
   failedScreen: ["Screen recording stopped unexpectedly", "{{message}}"],
+  // The camera bubble's own file; the screen recording keeps going.
+  cameraFailed: ["Camera stopped recording", "The screen recording continues. ({{message}})"],
+  cameraStalled: [
+    "Camera file isn't saving",
+    "The camera file stopped growing. The screen recording continues.",
+  ],
 };
 
 function interpolate(text, vars) {

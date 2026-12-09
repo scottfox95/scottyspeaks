@@ -228,6 +228,8 @@ function initializeCoreManagers() {
     powerSaveBlocker: require("electron").powerSaveBlocker,
     windowManager,
     recordingAlerts,
+    BrowserWindow,
+    screen: require("electron").screen,
   });
   recordingActive = () => !!meetings.recorder.status().id || screen.recorder.status().recording;
   const callAgents = require("./src/helpers/callAgentHandlers").registerCallAgentHandlers({

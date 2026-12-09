@@ -1570,6 +1570,55 @@
     "stalled": "Die Datei wächst nicht mehr. Diese Aufnahme wird eventuell nicht gespeichert.",
     "fellBack": "Das gewählte Fenster war nicht verfügbar, daher nimmt ScottySpeaks den Bildschirm auf, auf dem es war.",
     "windowNote": "Ist das Fenster beim Start minimiert, in einem anderen Space oder geschlossen, nimmt ScottySpeaks stattdessen seinen Bildschirm auf.",
+    "quality": {
+      "label": "Qualität",
+      "long": "Lange Sitzung (15 fps, bis 1920 px)",
+      "demo30": "Demo (30 fps, volle Auflösung)",
+      "demo60": "Demo (60 fps, volle Auflösung)",
+      "estimate": "Bis etwa {{total}} MB pro Minute · {{width}}×{{height}} bei {{fps}} fps.",
+      "estimateParts": "(Bildschirm {{screen}} MB, Bildschirm ohne Blase {{clean}} MB, Kamera {{camera}} MB)",
+      "demoHelp": "Für Produktdemos: volle Retina-Auflösung, damit Text beim Zoomen oder Skalieren scharf bleibt. Ein ruhiger Bildschirm braucht weit weniger als geschätzt. Die Datei wird während der Aufnahme geschrieben, ein Absturz behält alles bis auf die letzten Sekunden.",
+      "recordingDemo": "Demo-Qualität · {{fps}} fps"
+    },
+    "camera": {
+      "toggle": "Kamerablase",
+      "device": "Kamera",
+      "defaultDevice": "Standardkamera",
+      "unnamed": "Kamera {{index}}",
+      "size": "Größe",
+      "sizes": {
+        "small": "Klein",
+        "medium": "Mittel",
+        "large": "Groß"
+      },
+      "shape": "Form",
+      "shapes": {
+        "circle": "Kreis",
+        "rounded": "Abgerundetes Quadrat"
+      },
+      "cleanCopy": "Bildschirm zusätzlich ohne Blase speichern",
+      "help": "Ziehe die Blase an eine beliebige Stelle; zum Ändern der Größe oder Ausblenden mit der Maus darüberfahren. Sie erscheint in der Aufnahme, und die Kamera wird zusätzlich als eigene Datei gespeichert. Aufnahmen mit Kamera werden als Ordner gespeichert.",
+      "windowNote": "Die Blase erscheint nur in Aufnahmen des ganzen Bildschirms. Bei einem einzelnen Fenster fehlt die Kamera.",
+      "recording": "Kamera wird als eigene Datei aufgenommen",
+      "failed": "Die Kamera wurde beendet ({{error}}). Die Bildschirmaufnahme läuft weiter.",
+      "notSaved": "Die Kameradatei wurde nicht gespeichert: {{error}}",
+      "cleanNotSaved": "Die Kopie ohne Blase wurde nicht gespeichert: {{error}}",
+      "permission": {
+        "title": "Kamerazugriff ist aus",
+        "body": "macOS hat ScottySpeaks den Kamerazugriff verweigert. Öffne Systemeinstellungen → Datenschutz & Sicherheit → Kamera, aktiviere ScottySpeaks und starte ScottySpeaks dann neu.",
+        "open": "Systemeinstellungen öffnen"
+      },
+      "bubble": {
+        "size": "Größe ändern",
+        "shape": "Form ändern",
+        "hide": "Kamera ausblenden",
+        "starting": "Kamera startet…",
+        "permission": "Kamerazugriff ist aus",
+        "missing": "Keine Kamera gefunden",
+        "failed": "Die Kamera konnte nicht starten",
+        "lost": "Die Kamera wurde getrennt"
+      }
+    },
     "demo": {
       "start": "Demo aufnehmen",
       "help": "Nimmt den ganzen Bildschirm mit Systemton und Mikrofon auf, dazu eine Anrufaufnahme als Sicherung. Fällt eine aus, läuft die andere weiter.",
@@ -1580,6 +1629,14 @@
     }
   },
   "recordingAlerts": {
+    "cameraFailed": {
+      "title": "Kameraaufnahme beendet",
+      "body": "Die Bildschirmaufnahme läuft weiter. ({{message}})"
+    },
+    "cameraStalled": {
+      "title": "Kameradatei wird nicht gespeichert",
+      "body": "Die Kameradatei wächst nicht mehr. Die Bildschirmaufnahme läuft weiter."
+    },
     "dismiss": "Schließen",
     "keepRecording": "Weiter aufnehmen",
     "autoStopWarning": {

@@ -1570,6 +1570,55 @@
     "stalled": "文件已停止增长，此录制可能未在保存。",
     "fellBack": "所选窗口不可用，ScottySpeaks 正在录制它所在的显示器。",
     "windowNote": "如果开始录制时窗口已最小化、位于其他空间或已关闭，ScottySpeaks 会改为录制其所在显示器。",
+    "quality": {
+      "label": "画质",
+      "long": "长时间会话（15 fps，最大 1920 px）",
+      "demo30": "演示（30 fps，全分辨率）",
+      "demo60": "演示（60 fps，全分辨率）",
+      "estimate": "每分钟最多约 {{total}} MB · {{width}}×{{height}}，{{fps}} fps。",
+      "estimateParts": "（屏幕 {{screen}} MB，无气泡屏幕 {{clean}} MB，摄像头 {{camera}} MB）",
+      "demoHelp": "适合产品演示：Retina 全分辨率，视频放大或缩放时文字依然清晰。静止的屏幕占用远小于估算。文件边录边写，崩溃时只会丢失最后几秒。",
+      "recordingDemo": "演示画质 · {{fps}} fps"
+    },
+    "camera": {
+      "toggle": "摄像头气泡",
+      "device": "摄像头",
+      "defaultDevice": "默认摄像头",
+      "unnamed": "摄像头 {{index}}",
+      "size": "大小",
+      "sizes": {
+        "small": "小",
+        "medium": "中",
+        "large": "大"
+      },
+      "shape": "形状",
+      "shapes": {
+        "circle": "圆形",
+        "rounded": "圆角方形"
+      },
+      "cleanCopy": "同时保存不含气泡的屏幕",
+      "help": "可将气泡拖到任意位置；将指针悬停在上面可调整大小或隐藏。气泡会出现在录制中，摄像头也会另存为单独的文件。带摄像头的录制会保存为文件夹。",
+      "windowNote": "气泡只会出现在整个屏幕的录制中。录制单个窗口时不包含摄像头。",
+      "recording": "摄像头正在录制到单独的文件",
+      "failed": "摄像头已停止（{{error}}）。屏幕录制仍在继续。",
+      "notSaved": "摄像头文件未保存：{{error}}",
+      "cleanNotSaved": "不含气泡的副本未保存：{{error}}",
+      "permission": {
+        "title": "摄像头权限已关闭",
+        "body": "macOS 阻止了 ScottySpeaks 使用摄像头。打开 系统设置 → 隐私与安全性 → 摄像头，开启 ScottySpeaks，然后退出并重新打开 ScottySpeaks。",
+        "open": "打开系统设置"
+      },
+      "bubble": {
+        "size": "更改大小",
+        "shape": "更改形状",
+        "hide": "隐藏摄像头",
+        "starting": "正在启动摄像头…",
+        "permission": "摄像头访问已关闭",
+        "missing": "未找到摄像头",
+        "failed": "无法启动摄像头",
+        "lost": "摄像头已断开"
+      }
+    },
     "demo": {
       "start": "录制演示",
       "help": "录制整个屏幕（含系统音频和麦克风），同时录制通话作为备份。一个失败时另一个继续。",
@@ -1580,6 +1629,14 @@
     }
   },
   "recordingAlerts": {
+    "cameraFailed": {
+      "title": "摄像头已停止录制",
+      "body": "屏幕录制仍在继续。（{{message}}）"
+    },
+    "cameraStalled": {
+      "title": "摄像头文件未在保存",
+      "body": "摄像头文件不再增长。屏幕录制仍在继续。"
+    },
     "dismiss": "关闭",
     "keepRecording": "继续录制",
     "autoStopWarning": {

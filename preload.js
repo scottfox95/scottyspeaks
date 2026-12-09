@@ -40,9 +40,15 @@ contextBridge.exposeInMainWorld("electronAPI", {
       .map((name) => [name, (args) => ipcRenderer.invoke(`captures:${name}`, args)])
   ),
   screenRecordings: Object.fromEntries(
-    ["status", "config", "sources", "list", "start", "stop", "open", "reveal", "openFolder", "delete", "openPermissionSettings"]
+    ["status", "config", "sources", "list", "estimate", "cameraState", "setCamera", "start", "stop", "open", "reveal", "openFolder", "delete", "openPermissionSettings", "openCameraSettings"]
       .map((name) => [name, (args) => ipcRenderer.invoke(`screenRecordings:${name}`, args)])
   ),
+  // Used only by the camera bubble window (main checks the sender).
+  cameraBubble: {
+    onCommand: registerListener("cameraBubble:command", (callback) => (_event, command) => callback(command)),
+    event: (payload) => ipcRenderer.invoke("cameraBubble:event", payload),
+    chunk: (id, data) => ipcRenderer.invoke("cameraBubble:chunk", { id, data }),
+  },
   recordingAlerts: {
     get: () => ipcRenderer.invoke("recordingAlerts:get"),
     acknowledge: (args) => ipcRenderer.invoke("recordingAlerts:acknowledge", args),

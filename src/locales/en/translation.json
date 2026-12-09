@@ -1570,6 +1570,55 @@
     "stalled": "The file stopped growing. This recording may not be saving.",
     "fellBack": "The chosen window wasn't available, so ScottySpeaks is recording the display it was on.",
     "windowNote": "If the window is minimized, moved to another Space or closed when recording starts, ScottySpeaks records its display instead.",
+    "quality": {
+      "label": "Quality",
+      "long": "Long session (15 fps, up to 1920 px)",
+      "demo30": "Demo (30 fps, full resolution)",
+      "demo60": "Demo (60 fps, full resolution)",
+      "estimate": "Up to about {{total}} MB per minute · {{width}}×{{height}} at {{fps}} fps.",
+      "estimateParts": "(screen {{screen}} MB, screen without bubble {{clean}} MB, camera {{camera}} MB)",
+      "demoHelp": "For product demos: full Retina resolution, so text stays sharp when the video is zoomed or scaled. A still screen records far less than the estimate. The file is written as it records, so a crash keeps everything up to the last few seconds.",
+      "recordingDemo": "Demo quality · {{fps}} fps"
+    },
+    "camera": {
+      "toggle": "Camera bubble",
+      "device": "Camera",
+      "defaultDevice": "Default camera",
+      "unnamed": "Camera {{index}}",
+      "size": "Size",
+      "sizes": {
+        "small": "Small",
+        "medium": "Medium",
+        "large": "Large"
+      },
+      "shape": "Shape",
+      "shapes": {
+        "circle": "Circle",
+        "rounded": "Rounded square"
+      },
+      "cleanCopy": "Also save the screen without the bubble",
+      "help": "Drag the bubble anywhere; hover it to resize or hide it. It appears in the recording, and the camera is also saved as its own file. Recordings with the camera are saved as a folder.",
+      "windowNote": "The bubble only appears in whole-screen recordings. Recording a single window leaves the camera out.",
+      "recording": "Camera recording to its own file",
+      "failed": "The camera stopped ({{error}}). The screen recording continues.",
+      "notSaved": "The camera file wasn't saved: {{error}}",
+      "cleanNotSaved": "The copy without the bubble wasn't saved: {{error}}",
+      "permission": {
+        "title": "Camera permission is off",
+        "body": "macOS blocked ScottySpeaks from using the camera. Open System Settings → Privacy & Security → Camera, turn on ScottySpeaks, then quit and reopen ScottySpeaks.",
+        "open": "Open System Settings"
+      },
+      "bubble": {
+        "size": "Change size",
+        "shape": "Change shape",
+        "hide": "Hide camera",
+        "starting": "Starting camera…",
+        "permission": "Camera access is off",
+        "missing": "No camera found",
+        "failed": "The camera couldn't start",
+        "lost": "The camera was disconnected"
+      }
+    },
     "demo": {
       "start": "Record demo",
       "help": "Records the whole screen with system audio and mic, plus a call recording as a backup. If one fails, the other keeps going.",
@@ -1580,6 +1629,14 @@
     }
   },
   "recordingAlerts": {
+    "cameraFailed": {
+      "title": "Camera stopped recording",
+      "body": "The screen recording continues. ({{message}})"
+    },
+    "cameraStalled": {
+      "title": "Camera file isn't saving",
+      "body": "The camera file stopped growing. The screen recording continues."
+    },
     "dismiss": "Dismiss",
     "keepRecording": "Keep recording",
     "autoStopWarning": {

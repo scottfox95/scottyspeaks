@@ -1570,6 +1570,55 @@
     "stalled": "檔案已停止增長，此錄製可能未在儲存。",
     "fellBack": "所選視窗無法使用，ScottySpeaks 正在錄製它所在的顯示器。",
     "windowNote": "如果開始錄製時視窗已最小化、位於其他空間或已關閉，ScottySpeaks 會改為錄製其所在顯示器。",
+    "quality": {
+      "label": "畫質",
+      "long": "長時間工作階段（15 fps，最大 1920 px）",
+      "demo30": "示範（30 fps，完整解析度）",
+      "demo60": "示範（60 fps，完整解析度）",
+      "estimate": "每分鐘最多約 {{total}} MB · {{width}}×{{height}}，{{fps}} fps。",
+      "estimateParts": "（螢幕 {{screen}} MB，無泡泡螢幕 {{clean}} MB，相機 {{camera}} MB）",
+      "demoHelp": "適合產品示範：Retina 完整解析度，影片放大或縮放時文字依然清晰。靜止的螢幕佔用遠小於估計。檔案邊錄邊寫，當機時只會遺失最後幾秒。",
+      "recordingDemo": "示範畫質 · {{fps}} fps"
+    },
+    "camera": {
+      "toggle": "相機泡泡",
+      "device": "相機",
+      "defaultDevice": "預設相機",
+      "unnamed": "相機 {{index}}",
+      "size": "大小",
+      "sizes": {
+        "small": "小",
+        "medium": "中",
+        "large": "大"
+      },
+      "shape": "形狀",
+      "shapes": {
+        "circle": "圓形",
+        "rounded": "圓角方形"
+      },
+      "cleanCopy": "同時儲存不含泡泡的螢幕",
+      "help": "可將泡泡拖到任何位置；將指標停在上面可調整大小或隱藏。泡泡會出現在錄影中，相機也會另存為獨立檔案。含相機的錄影會儲存為資料夾。",
+      "windowNote": "泡泡只會出現在整個螢幕的錄影中。錄製單一視窗時不包含相機。",
+      "recording": "相機正在錄製到獨立檔案",
+      "failed": "相機已停止（{{error}}）。螢幕錄影仍在繼續。",
+      "notSaved": "相機檔案未儲存：{{error}}",
+      "cleanNotSaved": "不含泡泡的副本未儲存：{{error}}",
+      "permission": {
+        "title": "相機權限已關閉",
+        "body": "macOS 阻擋了 ScottySpeaks 使用相機。打開 系統設定 → 隱私權與安全性 → 相機，開啟 ScottySpeaks，然後結束並重新打開 ScottySpeaks。",
+        "open": "打開系統設定"
+      },
+      "bubble": {
+        "size": "變更大小",
+        "shape": "變更形狀",
+        "hide": "隱藏相機",
+        "starting": "正在啟動相機…",
+        "permission": "相機存取已關閉",
+        "missing": "找不到相機",
+        "failed": "無法啟動相機",
+        "lost": "相機已中斷連線"
+      }
+    },
     "demo": {
       "start": "錄製示範",
       "help": "錄製整個螢幕（含系統音訊和麥克風），同時錄製通話作為備份。一個失敗時另一個繼續。",
@@ -1580,6 +1629,14 @@
     }
   },
   "recordingAlerts": {
+    "cameraFailed": {
+      "title": "相機已停止錄影",
+      "body": "螢幕錄影仍在繼續。（{{message}}）"
+    },
+    "cameraStalled": {
+      "title": "相機檔案未在儲存",
+      "body": "相機檔案不再變大。螢幕錄影仍在繼續。"
+    },
     "dismiss": "關閉",
     "keepRecording": "繼續錄製",
     "autoStopWarning": {
