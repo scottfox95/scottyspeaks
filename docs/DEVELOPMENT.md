@@ -72,4 +72,6 @@ Run `npm run verify:core` and `npm run i18n:check`. Focused actual Electron chec
 
 For release, package/sign, preserve an installed-app rollback backup, install without deleting userData, and perform installed read-only sanity checks. Compare the encrypted key file’s hash before/after without reading its contents. `npm run share` then reads the installed app’s CFBundleShortVersionString and refuses to name an archive for a different package version. Existing archives remain untouched; repeated archives get a numeric suffix. It ships SS2.app and current INSTALL.txt, with no personal data. Root release execution records the final installed version and ZIP path after review; source changes alone do not establish delivery.
 
+`npm run publish` commits the version bump and pushes only its `vX.Y.Z` tag, never `main`, so after each release open a PR that brings the bump commit onto `main`.
+
 The 0.3.0 usage guide is [voice-workflows.md](voice-workflows.md). Use fresh generated agent configuration on the work Mac, whose paths differ from the development machine. The adapter runs with the packaged Electron runtime and needs no separate Node installation.
