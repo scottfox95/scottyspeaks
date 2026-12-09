@@ -37,12 +37,18 @@ export default function CameraBubble() {
   const streamRef = useRef<MediaStream | null>(null);
   const openingRef = useRef<Promise<MediaStream | null> | null>(null);
   const recordingRef = useRef<Recording | null>(null);
+  // Recording ids main cancelled while they were still starting.
+  const cancelledRef = useRef<Set<number>>(new Set());
+  // Bumped whenever the camera is closed, so a request that resolves later is discarded.
+  const generationRef = useRef(0);
   const configRef = useRef<Config>({ active: false, deviceId: "", size: "medium", shape: "circle" });
   const [config, setConfig] = useState<Config>(configRef.current);
   const [error, setError] = useState<string | null>(null);
   const [live, setLive] = useState(false);
 
   const closeCamera = useCallback(() => {
+    generationRef.current += 1;
+    openingRef.current = null;
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
@@ -62,6 +68,8 @@ export default function CameraBubble() {
     async (deviceId: string): Promise<MediaStream | null> => {
       if (streamRef.current) return streamRef.current;
       if (openingRef.current) return openingRef.current;
+      const generation = generationRef.current;
+      const stale = () => generation !== generationRef.current;
       const opening = (async () => {
         try {
           let stream: MediaStream;
@@ -69,8 +77,13 @@ export default function CameraBubble() {
             stream = await navigator.mediaDevices.getUserMedia(cameraConstraints(deviceId));
           } catch (e) {
             // A remembered camera that's gone (unplugged iPhone): use the default.
-            if (!deviceId || cameraErrorCode(e) !== "missing") throw e;
+            if (stale() || !deviceId || cameraErrorCode(e) !== "missing") throw e;
             stream = await navigator.mediaDevices.getUserMedia(cameraConstraints(""));
+          }
+          // Turned off or switched while the request was pending: let it go.
+          if (stale()) {
+            stream.getTracks().forEach((track) => track.stop());
+            return null;
           }
           streamRef.current = stream;
           if (videoRef.current) videoRef.current.srcObject = stream;
@@ -94,6 +107,7 @@ export default function CameraBubble() {
           void reportDevices();
           return stream;
         } catch (e) {
+          if (stale()) return null;
           const code = cameraErrorCode(e);
           setError(
             code === "permission"
@@ -109,7 +123,7 @@ export default function CameraBubble() {
           });
           return null;
         } finally {
-          openingRef.current = null;
+          if (openingRef.current === opening) openingRef.current = null;
         }
       })();
       openingRef.current = opening;
@@ -123,7 +137,13 @@ export default function CameraBubble() {
       const fail = (message: string) =>
         void api.event({ type: "recordError", id: command.id, message });
       if (recordingRef.current) return fail("The camera is already recording");
+      // Main may cancel (start timed out, recording stopped) during any await below.
+      const cancelled = () => cancelledRef.current.has(command.id);
       const stream = await openCamera(configRef.current.deviceId);
+      if (cancelled()) {
+        if (!configRef.current.active) closeCamera();
+        return;
+      }
       if (!stream) return fail("The camera isn't on");
       let mic: MediaStream | null = null;
       if (command.audio) {
@@ -132,6 +152,10 @@ export default function CameraBubble() {
         } catch {
           mic = null; // The camera file is still useful without its audio.
         }
+      }
+      if (cancelled()) {
+        mic?.getTracks().forEach((track) => track.stop());
+        return;
       }
       const tracks = [...stream.getVideoTracks(), ...(mic?.getAudioTracks() || [])];
       const mimeType = pickCameraMimeType((type: string) => MediaRecorder.isTypeSupported(type), !!mic);
@@ -180,7 +204,7 @@ export default function CameraBubble() {
           });
       };
       // Main may have refused the file (and sent "stop") while we waited.
-      if (recording.cancelled) {
+      if (recording.cancelled || cancelled()) {
         recordingRef.current = null;
         mic?.getTracks().forEach((track) => track.stop());
         return;
@@ -196,7 +220,9 @@ export default function CameraBubble() {
       if (recording && recording.id === id && recording.recorder.state !== "inactive")
         recording.recorder.stop();
       else {
+        // Not recording yet: remember the cancel so a start still in progress gives up.
         if (recording && recording.id === id) recording.cancelled = true;
+        cancelledRef.current.add(id);
         void api.event({ type: "stopped", id });
       }
     },

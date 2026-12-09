@@ -104,6 +104,11 @@ class CameraFileWriter {
     if (current.rejectStart) {
       const reject = current.rejectStart;
       current.rejectStart = current.resolveStart = null;
+      // The bubble may still be starting (waiting for the camera or mic);
+      // tell it to give up so it never records into a writer that's gone.
+      try {
+        this.send({ type: "stop", id: current.id });
+      } catch {}
       this.close(current);
       if (current.file && !current.bytes) fs.rmSync(current.file, { force: true });
       this.current = null;
@@ -130,7 +135,6 @@ class CameraFileWriter {
         current.file = current.base + extensionFor(event.mimeType);
         current.fd = fs.openSync(current.file, "w");
       } catch (error) {
-        this.send({ type: "stop", id: current.id });
         this.abort(current, `Could not create the camera file: ${error.message}`);
         return;
       }

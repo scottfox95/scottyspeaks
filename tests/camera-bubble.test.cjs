@@ -173,6 +173,26 @@ test("camera writer: a start the bubble never confirms fails cleanly", async (t)
   assert.deepEqual(fs.readdirSync(directory), []);
 });
 
+test("camera writer: a timed-out start cancels the bubble and ignores its late reply", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { directory, sent, writer } = writerSetup(t);
+  const starting = writer.start({ file: path.join(directory, "Camera") });
+  const id = sent[0].id;
+  t.mock.timers.tick(10000);
+  await assert.rejects(starting);
+  assert.deepEqual(sent[1], { type: "stop", id }, "the bubble is told to give up");
+  // The bubble finally answers (it was waiting on the mic): nothing is written.
+  writer.handleEvent({ type: "recording", id, mimeType: "video/mp4" });
+  writer.handleChunk({ id, data: new Uint8Array([1, 2]) });
+  assert.deepEqual(fs.readdirSync(directory), []);
+  assert.equal(writer.recording(), false);
+  // A stop before the camera started also cancels it.
+  const again = writer.start({ file: path.join(directory, "Camera") });
+  await writer.stop();
+  await assert.rejects(again, /before the camera started/);
+  assert.deepEqual(sent.at(-1), { type: "stop", id: sent.at(-2).id });
+});
+
 test("camera writer: a recorder error reports once and keeps the file", async (t) => {
   const { directory, sent, writer } = writerSetup(t);
   const errors = [];
