@@ -14,6 +14,7 @@ const {
   estimate,
 } = require("../src/helpers/screenQuality");
 const {
+  CameraBubble,
   CameraFileWriter,
   normalizeConfig,
   windowIdFromMediaSourceId,
@@ -138,6 +139,45 @@ function writerSetup(t, options = {}) {
   const writer = new CameraFileWriter({ send: (command) => sent.push(command), ...options });
   return { directory, sent, writer };
 }
+
+test("turning the camera off clears its live state; turning it on waits for a new one", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ss-bubble-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const sent = [];
+  class FakeWindow extends EventEmitter {
+    constructor() {
+      super();
+      this.visible = false;
+      this.webContents = Object.assign(new EventEmitter(), { send: (_c, cmd) => sent.push(cmd) });
+    }
+    isDestroyed() { return false; }
+    isVisible() { return this.visible; }
+    showInactive() { this.visible = true; }
+    hide() { this.visible = false; }
+    setBounds() {}
+    setAlwaysOnTop() {}
+    setVisibleOnAllWorkspaces() {}
+    getPosition() { return [0, 0]; }
+  }
+  const area = { x: 0, y: 0, width: 1920, height: 1080 };
+  const bubble = new CameraBubble({
+    BrowserWindow: FakeWindow,
+    screen: { getPrimaryDisplay: () => ({ workArea: area }), getDisplayMatching: () => ({ workArea: area }) },
+    systemPreferences: {},
+    configPath: path.join(dir, "camera-bubble.json"),
+    loadContent: async (window) => setImmediate(() => window.webContents.emit("did-finish-load")),
+    preload: "",
+    fakeDevice: true,
+  });
+  await bubble.set({ enabled: true });
+  bubble.handleEvent({ type: "live", label: "Cam", width: 1920, height: 1080, deviceId: "a" });
+  assert.equal(bubble.state().live.label, "Cam");
+  await bubble.set({ enabled: false });
+  assert.equal(bubble.state().live, null);
+  assert.equal(sent.at(-1).active, false);
+  await bubble.set({ enabled: true });
+  assert.equal(bubble.state().live, null, "no stale live until the bubble reports again");
+});
 
 test("camera writer: start handshake, ordered chunks, stop handshake", async (t) => {
   const { directory, sent, writer } = writerSetup(t);

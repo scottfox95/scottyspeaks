@@ -292,6 +292,8 @@ class CameraBubble {
       await this.show();
     } else {
       // Mid-recording this only hides the bubble; the camera file keeps recording.
+      // Otherwise the bubble releases the camera, so it is no longer live.
+      if (!this.writer.recording()) this.live = null;
       this.hide();
     }
     return this.state();
