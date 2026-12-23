@@ -888,20 +888,16 @@
         "turbo": "速度快且品質佳"
       },
       "transcription": {
-        "openai_gpt_4o_mini_transcribe": "快速且準確的轉錄",
-        "openai_gpt_4o_transcribe": "最高準確度的轉錄",
-        "openai_whisper_1": "原始 Whisper 模型",
+        "openai_gpt_transcribe": "快速且準確的轉錄",
         "groq_whisper_large_v3_turbo": "216 倍即時速度",
         "groq_whisper_large_v3": "Large v3 模型，快速且精準",
         "mistral_voxtral_mini_latest": "快速多語言轉錄"
       },
       "cloud": {
-        "openai_gpt_5_2": "最新旗艦推理模型",
-        "openai_gpt_5_mini": "快速且經濟實惠",
-        "openai_gpt_5_nano": "超快速，低延遲",
-        "openai_gpt_4_1": "穩健基礎，1M 上下文",
-        "openai_gpt_4_1_mini": "較小的 GPT-4.1 模型",
-        "openai_gpt_4_1_nano": "最低延遲的 GPT-4.1",
+        "openai_gpt_6_1_terra": "快速且經濟實惠",
+        "openai_gpt_6_luna": "超快速，低延遲",
+        "openai_gpt_6_2_sol": "最新旗艦推理模型",
+        "openai_gpt_5_2": "上一代旗艦模型",
         "anthropic_claude_sonnet_4_5": "均衡表現",
         "anthropic_claude_haiku_4_5": "快速且接近頂尖智慧",
         "anthropic_claude_opus_4_5": "最強大的 Claude 模型",

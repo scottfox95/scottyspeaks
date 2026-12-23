@@ -383,6 +383,8 @@ class IPCHandlers {
       }
       const token = crypto.randomUUID();
       owned.tokens.set(token, inferenceScheduler.reserveForeground());
+      // Reserved because someone started talking: wake the speech model too.
+      void this.parakeetManager?.serverManager?.warm?.();
       return token;
     });
     ipcMain.handle("local-inference-release", (event, token) => {
@@ -1705,14 +1707,25 @@ class IPCHandlers {
       }
     });
 
+    // Sent when a recording starts, so polish doesn't wait for a cold model.
+    ipcMain.handle("warm-local-reasoning", async (_event, modelId, systemPrompt) => {
+      try {
+        const LocalReasoningService = require("../services/localReasoningBridge").default;
+        await LocalReasoningService.warm(modelId, systemPrompt);
+        return { success: true };
+      } catch (error) {
+        debugLogger.debug("Polish warm-up failed", { error: error.message });
+        return { success: false, error: error.message };
+      }
+    });
+
     // The renderer gave up on a polish pass (timeout, or the person chose the
     // raw text). Drop the HTTP request so llama-server stops generating
     // instead of holding its slot for the next dictation.
     ipcMain.handle("cancel-local-reasoning", () => {
       try {
-        const modelManager = require("./modelManagerBridge").default;
-        const aborted = modelManager.serverManager?.abortInflight?.("Polish cancelled") || 0;
-        return { success: true, aborted };
+        const LocalReasoningService = require("../services/localReasoningBridge").default;
+        return { success: true, aborted: LocalReasoningService.cancel() };
       } catch (error) {
         return { success: false, error: error.message };
       }

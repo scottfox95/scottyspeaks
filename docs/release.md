@@ -65,6 +65,15 @@ Usage strings live in `electron-builder.json` → `mac.extendInfo`: `NSMicrophon
 
 `npm run pack` still makes an unsigned build and re-signs it with the self-signed "ScottySpeaks Local Signing" identity (`scripts/sign-mac-app.js`). That's for quick local runs only. It isn't notarized, and its permissions don't carry over to the Developer ID build.
 
+To let someone try a branch next to the installed app, build it under its own name and app ID, so it can't replace the installed copy or disturb its permissions:
+
+```sh
+npm run build:renderer
+CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --dir --mac --arm64 -c.appId=ai.tenenbaum.scottyspeaks.tryout "-c.productName=ScottySpeaks Try-out" -c.mac.hardenedRuntime=false
+```
+
+It's ad-hoc signed, and the hardened runtime has to be off: without a Team ID the helpers refuse to load the app's framework and crash at launch.
+
 ## When notarization fails
 
 - `xcrun notarytool log <submission-id> --key <p8> --key-id <id> --issuer <issuer>` shows Apple's reasons. Run it under `with-secrets` with the key written to a temp file, the same way the script does.

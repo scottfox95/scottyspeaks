@@ -126,7 +126,7 @@ test("falsy rejection reasons remain rejections", async () => {
     });
   assert.equal(rejected, true);
 });
-function ipcHarness() {
+function ipcHarness({ modules = {} } = {}) {
   const vm = require("node:vm");
   const { EventEmitter } = require("node:events");
   const handlers = new Map();
@@ -158,7 +158,7 @@ function ipcHarness() {
                   app: stub,
                   BrowserWindow: stub,
                 }
-              : stub,
+              : modules[name] || stub,
     }
   );
   const calls = [];
@@ -179,6 +179,61 @@ function ipcHarness() {
   });
   return { handlers, sender, calls, instance };
 }
+/** The real bridge on a fake model that takes a moment per request. */
+function polishBridge() {
+  const file = path.join(__dirname, "../src/services/localReasoningBridge.js");
+  const started = [];
+  let abort = null;
+  const manager = {
+    runInference: (_model, text, config) =>
+      new Promise((resolve, reject) => {
+        started.push(text || `warm:${config.maxTokens}:${config.systemPrompt}`);
+        const timer = setTimeout(() => ((abort = null), resolve("Done.")), 20);
+        abort = (reason) => (clearTimeout(timer), (abort = null), reject(new Error(reason)));
+      }),
+    serverManager: { abortInflight: (reason) => (abort ? (abort(reason), 1) : 0) },
+  };
+  const mod = { exports: {} };
+  new Function("module", "require", fs.readFileSync(file, "utf8"))(mod, (name) =>
+    name.includes("modelManagerBridge") ? { default: manager } : { logReasoning() {} }
+  );
+  return { bridge: mod.exports.default, module: mod.exports, started };
+}
+
+test("preload, handlers and bridge wake both models when a recording starts", async () => {
+  const { module, started } = polishBridge();
+  const h = ipcHarness({ modules: { "../services/localReasoningBridge": module } });
+  let speechWoken = 0;
+  h.instance.parakeetManager.serverManager = { warm: async () => speechWoken++ };
+  const token = h.handlers.get("local-inference-reserve")({ sender: h.sender });
+  assert.equal(speechWoken, 1);
+  h.handlers.get("local-inference-release")({ sender: h.sender }, token);
+
+  let api;
+  new Function("require", fs.readFileSync(path.join(__dirname, "../preload.js"), "utf8"))(() => ({
+    contextBridge: { exposeInMainWorld: (_name, value) => (api = value) },
+    ipcRenderer: {
+      invoke: (channel, ...args) => h.handlers.get(channel)({ sender: h.sender }, ...args),
+      on() {},
+    },
+  }));
+  assert.equal((await api.warmLocalReasoning("any-model", "PROMPT")).success, true);
+  assert.deepEqual(started, ["warm:1:PROMPT"]);
+});
+
+test("giving up on a polish queued behind the wake-up drops it, and the next one runs", async () => {
+  const { module, bridge, started } = polishBridge();
+  const h = ipcHarness({ modules: { "../services/localReasoningBridge": module } });
+  const warm = bridge.warm("m", "PROMPT");
+  const abandoned = bridge.processText("abandoned", "m");
+  const settled = Promise.allSettled([warm, abandoned]);
+  await new Promise(setImmediate);
+  assert.equal((await h.handlers.get("cancel-local-reasoning")()).aborted, 1);
+  assert.equal(await bridge.processText("next", "m"), "Done.");
+  assert.deepEqual(started, ["warm:1:PROMPT", "next"]);
+  for (const result of await settled) assert.match(result.reason.message, /cancelled/);
+});
+
 test("actual dictation handlers share foreground lane and enforce recording reservation owner lifecycle", async () => {
   const h = ipcHarness();
   const s = require(modulePath).inferenceScheduler;

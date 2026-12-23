@@ -244,10 +244,13 @@ Environment variables persisted to `.env` (via `saveAllKeysToEnvFile()`):
 - AI processes command and removes agent reference from output
 - Supports multiple AI providers (all models defined in `src/models/modelRegistryData.json`):
   - **OpenAI** (Responses API):
-    - GPT-5.2 (`gpt-5.2`) - Latest flagship reasoning model
-    - GPT-5 Mini (`gpt-5-mini`) - Fast and cost-efficient
-    - GPT-5 Nano (`gpt-5-nano`) - Ultra-fast, low latency
-    - GPT-4.1 Series (`gpt-4.1`, `gpt-4.1-mini`, `gpt-4.1-nano`) - Strong baseline with 1M context
+    - GPT-6.1 Terra (`gpt-6.1-terra`) - Default, fast and cost-efficient
+    - GPT-6 Luna (`gpt-6-luna`) - Ultra-fast, low latency
+    - GPT-6.2 Sol (`gpt-6.2-sol`) - Latest flagship reasoning model
+    - GPT-5.2 (`gpt-5.2`) - Previous flagship, stays selectable
+    - Registry `reasoningEffort` is the least each model accepts (Sol rejects `none`; Groq's gpt-oss takes `low` at minimum)
+    - Speech is `gpt-transcribe` only: `languages[]` and `keywords[]`, never `language` or `prompt` (`transcriptionHints` in audioManager.js)
+    - Removing a model? Add its id to `src/models/retiredModels.ts`. `migrateRetiredModels` runs on every launch and moves saved choices to a working model; custom servers keep what was typed
   - **Anthropic** (Via IPC bridge to avoid CORS):
     - Claude Sonnet 5.5 (`claude-sonnet-5-5`) - Balanced performance
     - Claude Haiku 5.5 (`claude-haiku-5-5`) - Fast with near-frontier intelligence
@@ -601,7 +604,9 @@ const { t } = useTranslation();
 | **Polish generation** | **~780–840ms** | **~80%** |
 | Paste | ~140ms | 12% |
 
-- Prefill caching already works — the constant 873-token system prompt costs ~25ms warm vs ~1975ms when forced to miss. Nothing to win there.
+- Prefill caching works while the model is warm (~25ms vs ~1975ms on a miss). It does **not** survive idle time: after a few minutes macOS lets go of the model's GPU memory, and switching target app changes the end of the prompt (~270ms to re-read).
+- **Both models are woken when a recording starts** (Dec 2026): `warmPolish` in audioManager.js sends the real prompt with one token of output, and `ParakeetServerManager.warm()` transcribes a second of silence. Measured once on a 38-word synthetic dictation after a real 4-minute idle: ffmpeg + Parakeet + polish 2816ms → 651ms. A recording shorter than the wake-up (~0.6s) gets only part of the gain. The wake-up shares the polish queue, so cancel through `LocalReasoningService.cancel()`, never `abortInflight` alone.
+- The paste call takes ~390ms, but 350ms of that is a clipboard hold *after* the text appears.
 - **Speculative decoding was measured and ruled out** (Jul 2026). llama-server supports model-free n-gram drafting via `--spec-type`; across three novel-text runs at temperature 0 with byte-identical outputs: `ngram-simple` +9%/−2%/0% (noise), `ngram-cache` −3%/−9%/−9% (consistently worse), `ngram-map-k` ≈0%. An early +51% for `ngram-cache` was a benchmark artifact — repeating the same prompt let the n-gram cache hold the answer, which never happens with real dictation. Don't re-litigate without a novel-text harness.
 - Generation cost scales with output length, so the only real lever left is a faster/smaller polish model or emitting fewer tokens.
 - **Edit effort is free; output length is not.** Measured across light/default/heavy editing instructions on the same 172-word dictation, throughput was flat (34.8 / 34.8 / 34.4 tok/s) — a heavier edit that emitted 119 tokens instead of 191 was *37% faster*. A "lighter formatting" control therefore cannot speed anything up; only emitting fewer words can. Rule of thumb: **~30ms per output word** (50w ≈ 1.6s, 200w ≈ 6.3s).

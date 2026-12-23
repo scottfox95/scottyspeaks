@@ -888,20 +888,16 @@
         "turbo": "快速且质量良好"
       },
       "transcription": {
-        "openai_gpt_4o_mini_transcribe": "快速且准确的转录",
-        "openai_gpt_4o_transcribe": "最准确的转录",
-        "openai_whisper_1": "原始 Whisper 模型",
+        "openai_gpt_transcribe": "快速且准确的转录",
         "groq_whisper_large_v3_turbo": "216 倍实时速度",
         "groq_whisper_large_v3": "Large v3 模型，快速且精准",
         "mistral_voxtral_mini_latest": "快速多语言转录"
       },
       "cloud": {
-        "openai_gpt_5_2": "最新旗舰推理模型",
-        "openai_gpt_5_mini": "快速且经济",
-        "openai_gpt_5_nano": "超快速、低延迟",
-        "openai_gpt_4_1": "稳定基准，1M 上下文",
-        "openai_gpt_4_1_mini": "精简版 GPT-4.1",
-        "openai_gpt_4_1_nano": "最低延迟 GPT-4.1",
+        "openai_gpt_6_1_terra": "快速且经济",
+        "openai_gpt_6_luna": "超快速、低延迟",
+        "openai_gpt_6_2_sol": "最新旗舰推理模型",
+        "openai_gpt_5_2": "上一代旗舰模型",
         "anthropic_claude_sonnet_4_5": "均衡性能",
         "anthropic_claude_haiku_4_5": "快速且接近前沿水平",
         "anthropic_claude_opus_4_5": "最强大的 Claude 模型",

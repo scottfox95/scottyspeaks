@@ -888,20 +888,16 @@
         "turbo": "Schnell mit guter Qualität"
       },
       "transcription": {
-        "openai_gpt_4o_mini_transcribe": "Schnelle und genaue Transkription",
-        "openai_gpt_4o_transcribe": "Genaueste Transkription",
-        "openai_whisper_1": "Originales Whisper-Modell",
+        "openai_gpt_transcribe": "Schnelle und genaue Transkription",
         "groq_whisper_large_v3": "Hochpräzise Spracherkennung",
         "groq_whisper_large_v3_turbo": "216x Echtzeitgeschwindigkeit",
         "mistral_voxtral_mini_latest": "Schnelle mehrsprachige Transkription"
       },
       "cloud": {
-        "openai_gpt_5_2": "Neuestes Flaggschiff-Modell für Reasoning",
-        "openai_gpt_5_mini": "Schnell und kosteneffizient",
-        "openai_gpt_5_nano": "Ultraschnell, niedrige Latenz",
-        "openai_gpt_4_1": "Starke Basis, 1M Kontext",
-        "openai_gpt_4_1_mini": "Kleineres GPT-4.1-Modell",
-        "openai_gpt_4_1_nano": "GPT-4.1 mit der niedrigsten Latenz",
+        "openai_gpt_6_1_terra": "Schnell und kosteneffizient",
+        "openai_gpt_6_luna": "Ultraschnell, niedrige Latenz",
+        "openai_gpt_6_2_sol": "Neuestes Flaggschiff-Modell für Reasoning",
+        "openai_gpt_5_2": "Vorheriges Flaggschiff-Modell",
         "anthropic_claude_sonnet_4_5": "Ausgewogene Leistung",
         "anthropic_claude_haiku_4_5": "Schnell mit nahezu Frontier-Intelligenz",
         "anthropic_claude_opus_4_5": "Leistungsstärkstes Claude-Modell",

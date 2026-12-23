@@ -115,7 +115,10 @@ class ReasoningService extends BaseReasoningService {
       return [{ url: base, type }];
     }
 
-    const preference = this.getStoredOpenAiPreference(base);
+    // OpenAI itself always serves /responses. A 404 there means the model is
+    // gone, and an install that hit one has "chat" stored for good: ignore it.
+    const preference =
+      base === API_ENDPOINTS.OPENAI_BASE ? undefined : this.getStoredOpenAiPreference(base);
     if (preference === "chat") {
       return [{ url: buildApiUrl(base, "/chat/completions"), type: "chat" }];
     }
@@ -283,10 +286,9 @@ class ReasoningService extends BaseReasoningService {
         ),
     };
 
-    // Disable thinking for Groq Qwen models
-    const modelDef = getCloudModel(model);
-    if (modelDef?.disableThinking && providerName.toLowerCase() === "groq") {
-      requestBody.reasoning_effort = "none";
+    const reasoningEffort = getCloudModel(model)?.reasoningEffort;
+    if (reasoningEffort && providerName.toLowerCase() === "groq") {
+      requestBody.reasoning_effort = reasoningEffort;
     }
 
     logger.logReasoning(`${providerName.toUpperCase()}_REQUEST`, {
@@ -509,6 +511,7 @@ class ReasoningService extends BaseReasoningService {
       const openAiBase = config.provider ? (isCustomProvider ? normalizeBaseUrl(config.baseUrl || "") : API_ENDPOINTS.OPENAI_BASE) : this.getConfiguredOpenAIBase();
       const endpointCandidates = this.getOpenAIEndpointCandidates(openAiBase);
       const isCustomEndpoint = openAiBase !== API_ENDPOINTS.OPENAI_BASE;
+      const reasoningEffort = isCustomEndpoint ? undefined : getCloudModel(model)?.reasoningEffort;
 
       logger.logReasoning("OPENAI_ENDPOINTS", {
         base: openAiBase,
@@ -539,8 +542,10 @@ class ReasoningService extends BaseReasoningService {
             if (type === "responses") {
               requestBody.input = messages;
               requestBody.store = false;
+              if (reasoningEffort) requestBody.reasoning = { effort: reasoningEffort };
             } else {
               requestBody.messages = messages;
+              if (reasoningEffort) requestBody.reasoning_effort = reasoningEffort;
               if (isOlderModel) {
                 requestBody.temperature = config.temperature || 0.3;
               }

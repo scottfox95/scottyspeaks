@@ -888,20 +888,16 @@
         "turbo": "Fast with good quality"
       },
       "transcription": {
-        "openai_gpt_4o_mini_transcribe": "Fast and accurate transcription",
-        "openai_gpt_4o_transcribe": "Most accurate transcription",
-        "openai_whisper_1": "Original Whisper model",
+        "openai_gpt_transcribe": "Fast and accurate transcription",
         "groq_whisper_large_v3": "High accuracy speech recognition",
         "groq_whisper_large_v3_turbo": "216x real-time speed",
         "mistral_voxtral_mini_latest": "Fast multilingual transcription"
       },
       "cloud": {
-        "openai_gpt_5_2": "Latest flagship reasoning model",
-        "openai_gpt_5_mini": "Fast and cost-efficient",
-        "openai_gpt_5_nano": "Ultra-fast, low latency",
-        "openai_gpt_4_1": "Strong baseline, 1M context",
-        "openai_gpt_4_1_mini": "Smaller GPT-4.1 model",
-        "openai_gpt_4_1_nano": "Lowest latency GPT-4.1",
+        "openai_gpt_6_1_terra": "Fast and cost-efficient",
+        "openai_gpt_6_luna": "Ultra-fast, low latency",
+        "openai_gpt_6_2_sol": "Latest flagship reasoning model",
+        "openai_gpt_5_2": "Previous flagship model",
         "anthropic_claude_sonnet_4_5": "Balanced performance",
         "anthropic_claude_haiku_4_5": "Fast with near-frontier intelligence",
         "anthropic_claude_opus_4_5": "Most capable Claude model",

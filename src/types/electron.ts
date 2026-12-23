@@ -598,7 +598,11 @@ declare global {
         agentName: string | null,
         config: any
       ) => Promise<{ success: boolean; text?: string; error?: string }>;
-      cancelLocalReasoning?: () => Promise<{ success: boolean; aborted?: number; error?: string }>;
+      warmLocalReasoning?: (
+        modelId: string,
+        systemPrompt: string
+      ) => Promise<{ success: boolean; error?: string }>;
+      cancelLocalReasoning?: ()=> Promise<{ success: boolean; aborted?: number; error?: string }>;
       checkLocalReasoningAvailable: () => Promise<boolean>;
 
       // Anthropic reasoning

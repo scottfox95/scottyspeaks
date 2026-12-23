@@ -173,6 +173,19 @@ class ParakeetServerManager {
       });
   }
 
+  /// Runs one second of silence when a recording starts. After a few idle
+  /// minutes the first transcription takes ~0.8s instead of ~0.1s, and this
+  /// moves that wait to while the person is talking. Never rejects.
+  async warm() {
+    const { ready, pending } = this.coremlServer;
+    if (!this.isCoreml() || !ready || pending.length > 0) return;
+    try {
+      await this.coremlServer.transcribe(Buffer.alloc(16000 * 4), 16000, { timeoutMs: 10000 });
+    } catch (error) {
+      debugLogger.debug("Parakeet warm-up failed", { error: error.message });
+    }
+  }
+
   /// The CoreML backend fetches its own weights from HuggingFace on first
   /// start, so a missing model directory is not a blocking error there the
   /// way it is for the sherpa-onnx path.

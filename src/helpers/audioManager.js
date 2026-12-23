@@ -2,6 +2,7 @@ import { openRecordingMicrophone } from "./recordingActivity";
 import { cleanupChoices, applyDictationCleanup, cleanupViolation, isNamedDictationCommand } from "../services/polish/dictationCleanup";
 import { getSystemPrompt } from "../config/prompts";
 import { getModelProvider } from "../models/ModelRegistry";
+import { resolveTranscriptionModel } from "../models/retiredModels";
 import ReasoningService from "../services/ReasoningService";
 import { API_ENDPOINTS, buildApiUrl, normalizeBaseUrl } from "../config/constants";
 import logger from "../utils/logger";
@@ -416,8 +417,9 @@ class AudioManager {
     try {
       if (captureTarget) await this.captureRecordingTarget(target);
       if (cancelled()) return false;
-      await this.snapshotCaptureSettings(target);
+      const snapshot = await this.snapshotCaptureSettings(target);
       if (cancelled()) return false;
+      this.warmPolish(snapshot);
       if (this.processingSettings().useLocalWhisper) {
         const token = await window.electronAPI.reserveLocalInference();
         if (cancelled()) {
@@ -430,6 +432,25 @@ class AudioManager {
     } catch (error) {
       logger.warn("Recording preparation failed", { error: error.message }, "audio");
       return false;
+    }
+  }
+
+  /**
+   * Has the local polish model read this dictation's instructions while the
+   * person is still talking. Otherwise that wait lands after key release: about
+   * 0.3 s when the target app changed, 0.6 s or more after a few idle minutes
+   * (macOS lets go of the model's GPU memory). Best effort, never awaited.
+   */
+  warmPolish(snapshot) {
+    if (snapshot?.provider !== "local" || !snapshot.model) return;
+    if (!snapshot.settings.useReasoningModel || snapshot.cleanup.exact) return;
+    if (this.commandMode || this.skipReasoning) return;
+    const { customDictionary, preferredLanguage, uiLanguage } = snapshot.settings;
+    try {
+      const prompt = getSystemPrompt(null, customDictionary, preferredLanguage, "", uiLanguage, snapshot);
+      void window.electronAPI?.warmLocalReasoning?.(snapshot.model, prompt)?.catch(() => {});
+    } catch (error) {
+      logger.debug("Polish warm-up skipped", { error: error.message }, "polish");
     }
   }
 
@@ -1466,17 +1487,27 @@ class AudioManager {
   }
 
   shouldStreamTranscription(model, provider) {
-    if (provider !== "openai") {
-      return false;
+    return provider === "openai" && model === "gpt-transcribe";
+  }
+
+  /** Language and dictionary hints as form fields, in the shape `model` accepts. */
+  transcriptionHints(model, settings) {
+    const saved = settings.preferredLanguage;
+    const language = getBaseLanguageCode(saved);
+    const words = settings.customDictionary || [];
+    if (model !== "gpt-transcribe") {
+      const fields = [];
+      if (language) fields.push(["language", language]);
+      if (words.length > 0) fields.push(["prompt", words.join(", ")]);
+      return fields;
     }
-    const normalized = typeof model === "string" ? model.trim() : "";
-    if (!normalized || normalized === "whisper-1") {
-      return false;
-    }
-    if (normalized === "gpt-4o-transcribe" || normalized === "gpt-4o-transcribe-diarize") {
-      return true;
-    }
-    return normalized.startsWith("gpt-4o-mini-transcribe");
+    // gpt-transcribe rejects the old `language` field, and rejects the request
+    // if a keyword spans lines or contains an angle bracket.
+    const fields = [];
+    if (language) fields.push(["languages[]", language === "zh" ? saved.toLowerCase() : language]);
+    const keywords = words.map((word) => String(word).replace(/[<>\r\n]+/g, " ").trim());
+    for (const keyword of new Set(keywords)) if (keyword) fields.push(["keywords[]", keyword]);
+    return fields;
   }
 
   async readTranscriptionStream(response) {
@@ -1650,16 +1681,16 @@ class AudioManager {
         "transcription"
       );
 
-      // gpt-4o-transcribe models don't support WAV format - they need webm, mp3, mp4, etc.
-      // Only use WAV optimization for whisper-1 and groq models
-      const is4oModel = model.includes("gpt-4o");
+      // OpenAI's gpt-* models take the recorded webm as it is; converting it to
+      // WAV first would only cost time and upload size.
+      const takesOriginalAudio = /(^|\/)gpt-/.test(model);
       const shouldOptimize =
-        !is4oModel && !shouldSkipOptimizationForDuration && audioBlob.size > 1024 * 1024;
+        !takesOriginalAudio && !shouldSkipOptimizationForDuration && audioBlob.size > 1024 * 1024;
 
       logger.debug(
         "Audio optimization decision",
         {
-          is4oModel,
+          takesOriginalAudio,
           shouldOptimize,
           shouldSkipOptimizationForDuration,
         },
@@ -1671,7 +1702,6 @@ class AudioManager {
         shouldOptimize ? this.optimizeAudio(audioBlob) : Promise.resolve(audioBlob),
       ]);
 
-      const formData = new FormData();
       // Determine the correct file extension based on the blob type
       const mimeType = optimizedAudio.type || "audio/webm";
       const extension = mimeType.includes("webm")
@@ -1697,23 +1727,17 @@ class AudioManager {
         "transcription"
       );
 
-      formData.append("file", optimizedAudio, `audio.${extension}`);
-      formData.append("model", model);
-
-      if (language) {
-        formData.append("language", language);
-      }
-
-      // Add custom dictionary as prompt hint for cloud transcription
       const dictionaryPrompt = this.getCustomDictionaryPrompt(metadata.evidence?.snapshot);
-      if (dictionaryPrompt) {
-        formData.append("prompt", dictionaryPrompt);
-      }
-
       const shouldStream = this.shouldStreamTranscription(model, provider);
-      if (shouldStream) {
-        formData.append("stream", "true");
-      }
+      const hints = this.transcriptionHints(model, apiSettings);
+      const buildForm = (fields) => {
+        const formData = new FormData();
+        formData.append("file", optimizedAudio, `audio.${extension}`);
+        formData.append("model", model);
+        for (const [name, value] of fields) formData.append(name, value);
+        if (shouldStream) formData.append("stream", "true");
+        return formData;
+      };
 
       const endpoint = this.getTranscriptionEndpoint(metadata.evidence?.snapshot);
       const isCustomEndpoint =
@@ -1785,18 +1809,22 @@ class AudioManager {
           formDataFields: [
             "file",
             "model",
-            language && language !== "auto" ? "language" : null,
+            ...new Set(hints.map(([name]) => name)),
             shouldStream ? "stream" : null,
           ].filter(Boolean),
         },
         "transcription"
       );
 
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers,
-        body: formData,
-      });
+      const send = (fields) =>
+        fetch(endpoint, { method: "POST", headers, body: buildForm(fields) });
+      let response = await send(hints);
+      if (response.status === 400 && hints.length > 0 && model === "gpt-transcribe") {
+        // One hint it dislikes (a language code, a dictionary word) rejects the
+        // whole request. The words matter more than the hints: ask again bare.
+        logger.warn("Transcription hints rejected; retrying without them", {}, "transcription");
+        response = await send([]);
+      }
 
       const responseContentType = response.headers.get("content-type") || "";
 
@@ -1958,41 +1986,13 @@ class AudioManager {
   }
 
   getTranscriptionModel(snapshot = this.captureSnapshot) {
-    try {
-      const s = this.processingSettings(snapshot);
-      const provider = s.cloudTranscriptionProvider || "openai";
-      const trimmedModel = (s.cloudTranscriptionModel || "").trim();
-
-      // For custom provider, use whatever model is set (or fallback to whisper-1)
-      if (provider === "custom") {
-        return trimmedModel || "whisper-1";
-      }
-
-      // Validate model matches provider to handle settings migration
-      if (trimmedModel) {
-        const isGroqModel = trimmedModel.startsWith("whisper-large-v3");
-        const isOpenAIModel = trimmedModel.startsWith("gpt-4o") || trimmedModel === "whisper-1";
-        const isMistralModel = trimmedModel.startsWith("voxtral-");
-
-        if (provider === "groq" && isGroqModel) {
-          return trimmedModel;
-        }
-        if (provider === "openai" && isOpenAIModel) {
-          return trimmedModel;
-        }
-        if (provider === "mistral" && isMistralModel) {
-          return trimmedModel;
-        }
-        // Model doesn't match provider - fall through to default
-      }
-
-      // Return provider-appropriate default
-      if (provider === "groq") return "whisper-large-v3-turbo";
-      if (provider === "mistral") return "voxtral-mini-latest";
-      return "gpt-4o-mini-transcribe";
-    } catch (error) {
-      return "gpt-4o-mini-transcribe";
-    }
+    const s = this.processingSettings(snapshot);
+    // The address actually used, which is OpenAI's when a custom one is rejected.
+    return resolveTranscriptionModel(
+      s.cloudTranscriptionProvider || "openai",
+      s.cloudTranscriptionModel,
+      this.getTranscriptionEndpoint(snapshot)
+    );
   }
 
   getTranscriptionEndpoint(snapshot = this.captureSnapshot) {

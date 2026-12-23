@@ -875,20 +875,16 @@
         "turbo": "Rápido com boa qualidade"
       },
       "transcription": {
-        "openai_gpt_4o_mini_transcribe": "Transcrição rápida e precisa",
-        "openai_gpt_4o_transcribe": "Transcrição mais precisa",
-        "openai_whisper_1": "Modelo Whisper original",
+        "openai_gpt_transcribe": "Transcrição rápida e precisa",
         "groq_whisper_large_v3_turbo": "Velocidade 216x em tempo real",
         "groq_whisper_large_v3": "Modelo Large v3, rápido e preciso",
         "mistral_voxtral_mini_latest": "Transcrição multilíngue rápida"
       },
       "cloud": {
-        "openai_gpt_5_2": "Modelo principal de raciocínio mais recente",
-        "openai_gpt_5_mini": "Rápido e eficiente em custo",
-        "openai_gpt_5_nano": "Ultrarápido, baixa latência",
-        "openai_gpt_4_1": "Base sólida, contexto de 1M",
-        "openai_gpt_4_1_mini": "Modelo GPT-4.1 menor",
-        "openai_gpt_4_1_nano": "GPT-4.1 com menor latência",
+        "openai_gpt_6_1_terra": "Rápido e eficiente em custo",
+        "openai_gpt_6_luna": "Ultrarápido, baixa latência",
+        "openai_gpt_6_2_sol": "Modelo principal de raciocínio mais recente",
+        "openai_gpt_5_2": "Modelo principal anterior",
         "anthropic_claude_sonnet_4_5": "Desempenho equilibrado",
         "anthropic_claude_haiku_4_5": "Rápido com inteligência quase de ponta",
         "anthropic_claude_opus_4_5": "Modelo Claude mais capaz",

@@ -604,9 +604,6 @@ Create a `.env` file in the root directory (or use `npm run setup`):
 # OpenAI API Configuration (optional - only needed for cloud processing)
 OPENAI_API_KEY=your_openai_api_key_here
 
-# Optional: Customize the Whisper model
-WHISPER_MODEL=whisper-1
-
 # Optional: Set language for better transcription accuracy
 LANGUAGE=
 

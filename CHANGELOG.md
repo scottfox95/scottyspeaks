@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **OpenAI speech uses `gpt-transcribe`.** OpenAI turns off `whisper-1` and the `gpt-4o` transcription models on February 26, 2027. Dictionary words now go as separate keywords.
+- **Text models refreshed.** OpenAI offers GPT-6.1 Terra (default), GPT-6 Luna, GPT-6.2 Sol and GPT-5.2. Groq offers the two gpt-oss models; its other listed models were already off.
+- **Saved choices that no longer exist move to a working model at launch**, provider included. Custom servers keep the model you typed, unless the address is OpenAI's or Groq's own.
+- **Faster first dictation after a break.** The speech and cleanup models wake when you start talking instead of after you stop.
+
+### Fixed
+
+- Skipping cleanup also drops requests still waiting in line, so an abandoned one no longer delays the next dictation.
+- An install that a retired model had pushed onto OpenAI's older endpoint returns to the current one.
+
 ## [SS2 0.3.15] - 2026-11-10
 
 0.3.15 ships three pieces of work:
