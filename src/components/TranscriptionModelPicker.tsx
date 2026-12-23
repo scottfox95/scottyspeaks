@@ -427,9 +427,9 @@ export default function TranscriptionModelPicker({
           }
         }
       }
-    } else if (selectedCloudProvider !== "custom" && !selectedCloudModel) {
+    } else if (selectedCloudProvider !== "custom") {
       const provider = cloudProviders.find((p) => p.id === selectedCloudProvider);
-      if (provider?.models?.length) {
+      if (provider?.models?.length && !provider.models.some((m) => m.id === selectedCloudModel)) {
         onCloudModelSelect(provider.models[0].id);
       }
     }
@@ -581,7 +581,7 @@ export default function TranscriptionModelPicker({
         const providerNormalized = normalizeBaseUrl(provider.baseUrl);
         if (normalized === providerNormalized) {
           onCloudProviderSelect(provider.id);
-          onCloudModelSelect("whisper-1");
+          if (provider.models?.length) onCloudModelSelect(provider.models[0].id);
           break;
         }
       }

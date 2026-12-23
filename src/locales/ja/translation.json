@@ -888,20 +888,16 @@
         "turbo": "高速で高品質"
       },
       "transcription": {
-        "openai_gpt_4o_mini_transcribe": "高速で正確な文字起こし",
-        "openai_gpt_4o_transcribe": "最も正確な文字起こし",
-        "openai_whisper_1": "オリジナル Whisper モデル",
+        "openai_gpt_transcribe": "高速で正確な文字起こし",
         "groq_whisper_large_v3_turbo": "リアルタイムの 216 倍速",
         "groq_whisper_large_v3": "Large v3 モデル、高速かつ高精度",
         "mistral_voxtral_mini_latest": "高速多言語文字起こし"
       },
       "cloud": {
-        "openai_gpt_5_2": "最新のフラッグシップ推論モデル",
-        "openai_gpt_5_mini": "高速で費用対効果が高い",
-        "openai_gpt_5_nano": "超高速、低レイテンシー",
-        "openai_gpt_4_1": "強力なベースライン、100 万トークンコンテキスト",
-        "openai_gpt_4_1_mini": "小型 GPT-4.1 モデル",
-        "openai_gpt_4_1_nano": "最低レイテンシーの GPT-4.1",
+        "openai_gpt_6_1_terra": "高速で費用対効果が高い",
+        "openai_gpt_6_luna": "超高速、低レイテンシー",
+        "openai_gpt_6_2_sol": "最新のフラッグシップ推論モデル",
+        "openai_gpt_5_2": "以前のフラッグシップモデル",
         "anthropic_claude_sonnet_4_5": "バランスの取れた性能",
         "anthropic_claude_haiku_4_5": "高速でフロンティアに近い知能",
         "anthropic_claude_opus_4_5": "最も高性能な Claude モデル",

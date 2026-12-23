@@ -1,5 +1,6 @@
 import modelDataRaw from "./modelRegistryData.json";
 import { getSettings } from "../stores/settingsStore";
+import { DEFAULT_TRANSCRIPTION_MODELS } from "./retiredModels";
 
 export interface ModelDefinition {
   id: string;
@@ -37,7 +38,11 @@ export interface CloudModelDefinition {
   name: string;
   description: string;
   descriptionKey?: string;
-  disableThinking?: boolean;
+  /**
+   * Sent with every request. Cleanup is a direct rewrite, so each model gets
+   * the lowest effort it accepts; the provider default (medium) adds seconds.
+   */
+  reasoningEffort?: "none" | "low";
 }
 
 export interface CloudProviderData {
@@ -261,8 +266,7 @@ export function getModelProvider(modelId: string): string {
   if (!model) {
     if (modelId.includes("claude")) return "anthropic";
     if (modelId.includes("gemini") && !modelId.includes("gemma")) return "gemini";
-    if ((modelId.includes("gpt-4") || modelId.includes("gpt-5")) && !modelId.includes("gpt-oss"))
-      return "openai";
+    if (/gpt-\d/.test(modelId)) return "openai";
     if (
       modelId.includes("qwen/") ||
       modelId.includes("openai/") ||
@@ -304,7 +308,7 @@ export function getTranscriptionModels(providerId: string): TranscriptionModelDe
 
 export function getDefaultTranscriptionModel(providerId: string): string {
   const models = getTranscriptionModels(providerId);
-  return models[0]?.id || "gpt-4o-mini-transcribe";
+  return models[0]?.id || DEFAULT_TRANSCRIPTION_MODELS.openai;
 }
 
 export function getWhisperModels(): WhisperModelsMap {

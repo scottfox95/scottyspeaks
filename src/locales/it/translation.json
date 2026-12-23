@@ -888,20 +888,16 @@
         "turbo": "Veloce con buona qualità"
       },
       "transcription": {
-        "openai_gpt_4o_mini_transcribe": "Trascrizione rapida e accurata",
-        "openai_gpt_4o_transcribe": "Trascrizione più accurata",
-        "openai_whisper_1": "Modello Whisper originale",
+        "openai_gpt_transcribe": "Trascrizione rapida e accurata",
         "groq_whisper_large_v3_turbo": "Velocità 216x in tempo reale",
         "groq_whisper_large_v3": "Modello Large v3, veloce e preciso",
         "mistral_voxtral_mini_latest": "Trascrizione multilingue veloce"
       },
       "cloud": {
-        "openai_gpt_5_2": "Ultimo modello di punta per il ragionamento",
-        "openai_gpt_5_mini": "Veloce ed efficiente nei costi",
-        "openai_gpt_5_nano": "Ultra-veloce, bassa latenza",
-        "openai_gpt_4_1": "Base solida, contesto da 1M",
-        "openai_gpt_4_1_mini": "Modello GPT-4.1 più piccolo",
-        "openai_gpt_4_1_nano": "GPT-4.1 con la latenza più bassa",
+        "openai_gpt_6_1_terra": "Veloce ed efficiente nei costi",
+        "openai_gpt_6_luna": "Ultra-veloce, bassa latenza",
+        "openai_gpt_6_2_sol": "Ultimo modello di punta per il ragionamento",
+        "openai_gpt_5_2": "Modello di punta precedente",
         "anthropic_claude_sonnet_4_5": "Prestazioni bilanciate",
         "anthropic_claude_haiku_4_5": "Veloce con intelligenza quasi da frontiera",
         "anthropic_claude_opus_4_5": "Modello Claude più capace",

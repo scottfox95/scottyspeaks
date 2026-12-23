@@ -7,6 +7,7 @@ import {
   DEFAULT_POLISH_PROVIDER,
   migrateToLocalFirstDefaults,
 } from "./localFirstDefaults";
+import { DEFAULT_TRANSCRIPTION_MODELS, migrateRetiredModels } from "../models/retiredModels";
 import { ensureAgentNameInDictionary } from "../utils/agentName";
 import logger from "../utils/logger";
 import type { LocalTranscriptionProvider } from "../types/electron";
@@ -80,6 +81,14 @@ try {
   if (isBrowser) migrateToLocalFirstDefaults(localStorage);
 } catch {
   // Best-effort; the defaults below still apply.
+}
+
+try {
+  // After the local-first pass, which fills in a missing provider.
+  const moved = isBrowser ? migrateRetiredModels(localStorage) : [];
+  if (moved.length) logger.info("Saved model no longer offered; moved", { moved }, "settings");
+} catch {
+  // Best-effort; the request paths resolve transcription models again.
 }
 
 export interface SettingsState
@@ -211,7 +220,10 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   fallbackWhisperModel: readString("fallbackWhisperModel", "base"),
   preferredLanguage: readString("preferredLanguage", "auto"),
   cloudTranscriptionProvider: readString("cloudTranscriptionProvider", "openai"),
-  cloudTranscriptionModel: readString("cloudTranscriptionModel", "gpt-4o-mini-transcribe"),
+  cloudTranscriptionModel: readString(
+    "cloudTranscriptionModel",
+    DEFAULT_TRANSCRIPTION_MODELS.openai
+  ),
   cloudTranscriptionBaseUrl: readString(
     "cloudTranscriptionBaseUrl",
     API_ENDPOINTS.TRANSCRIPTION_BASE

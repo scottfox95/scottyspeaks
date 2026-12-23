@@ -19,9 +19,52 @@ class LocalReasoningService {
   async processText(text, modelId, config = {}) {
     // Serialize requests instead of throwing "already processing" — rapid
     // back-to-back dictations queue up and each gets its result.
-    const run = () => this._processTextNow(text, modelId, config);
+    return this._enqueue(() => this._processTextNow(text, modelId, config));
+  }
+
+  _enqueue(work) {
+    const generation = this._generation || 0;
+    const run = () => {
+      if (generation !== (this._generation || 0)) throw new Error("Polish cancelled");
+      return work();
+    };
     this._queue = (this._queue || Promise.resolve()).then(run, run);
     return this._queue;
+  }
+
+  /**
+   * Drops everything waiting and stops what is running. Without the first half,
+   * giving up on a polish queued behind a warm-up would only stop the warm-up.
+   */
+  cancel(reason = "Polish cancelled") {
+    this._generation = (this._generation || 0) + 1;
+    return modelManager.serverManager?.abortInflight?.(reason) || 0;
+  }
+
+  /**
+   * Loads the prompt for a dictation that is still being spoken: one token of
+   * output, so llama-server keeps the prefix cached and the GPU memory awake.
+   * Shares the queue, so the real request never races it.
+   */
+  async warm(modelId, systemPrompt) {
+    return this._enqueue(() =>
+      modelManager.runInference(modelId, "", {
+        systemPrompt: this.systemPromptFor(modelId, systemPrompt),
+        maxTokens: 1,
+      })
+    );
+  }
+
+  // Qwen3's hybrid models reason before answering, which costs 15-20s per
+  // dictation and often eats the whole token budget. "/no_think" is
+  // Qwen3's documented switch to disable it. (The 2507 "Instruct" builds
+  // are non-thinking already and must NOT get this.)
+  systemPromptFor(modelId, systemPrompt = "") {
+    const isHybridThinkingModel =
+      /^qwen3-/i.test(modelId || "") && !/instruct-2507/i.test(modelId || "");
+    return isHybridThinkingModel && systemPrompt && !systemPrompt.includes("/no_think")
+      ? `${systemPrompt}\n\n/no_think`
+      : systemPrompt;
   }
 
   async _processTextNow(text, modelId, config = {}) {
@@ -35,16 +78,7 @@ class LocalReasoningService {
     const startTime = Date.now();
 
     try {
-      // Qwen3's hybrid models reason before answering, which costs 15-20s per
-      // dictation and often eats the whole token budget. "/no_think" is
-      // Qwen3's documented switch to disable it. (The 2507 "Instruct" builds
-      // are non-thinking already and must NOT get this.)
-      const isHybridThinkingModel =
-        /^qwen3-/i.test(modelId || "") && !/instruct-2507/i.test(modelId || "");
-      let systemPrompt = config.systemPrompt || "";
-      if (isHybridThinkingModel && systemPrompt && !systemPrompt.includes("/no_think")) {
-        systemPrompt += "\n\n/no_think";
-      }
+      const systemPrompt = this.systemPromptFor(modelId, config.systemPrompt || "");
 
       const inferenceConfig = {
         maxTokens: config.maxTokens || this.calculateMaxTokens(text.length),

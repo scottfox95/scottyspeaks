@@ -196,6 +196,18 @@ test("the microphone opens while capture settings are still pending (first words
   assert.deepEqual(h.errors, []);
 });
 
+test("starting a recording wakes the cleanup model with that recording's settings", async () => {
+  const h = harness();
+  const snapshot = { provider: "local" };
+  const woken = [];
+  h.audio.snapshotCaptureSettings = async () => snapshot;
+  h.audio.warmPolish = (value) => woken.push(value);
+  assert.equal(await h.audio.startRecording(), true);
+  await waitFor(() => woken.length > 0);
+  assert.deepEqual(woken, [snapshot]);
+  h.audio.cancelRecording();
+});
+
 test("cancel while capture settings are pending discards the take", async () => {
   const pendingSettings = deferred();
   const h = harness({ pendingSettings });

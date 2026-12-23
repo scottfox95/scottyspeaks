@@ -236,10 +236,11 @@ Environment variables persisted to `.env` (via `saveAllKeysToEnvFile()`):
 - AI processes command and removes agent reference from output
 - Supports multiple AI providers (all models defined in `src/models/modelRegistryData.json`):
   - **OpenAI** (Responses API):
-    - GPT-5.2 (`gpt-5.2`) - Latest flagship reasoning model
-    - GPT-5 Mini (`gpt-5-mini`) - Fast and cost-efficient
-    - GPT-5 Nano (`gpt-5-nano`) - Ultra-fast, low latency
-    - GPT-4.1 Series (`gpt-4.1`, `gpt-4.1-mini`, `gpt-4.1-nano`) - Strong baseline with 1M context
+    - GPT-6.1 Terra (`gpt-6.1-terra`) - Default, fast and cost-efficient
+    - GPT-6 Luna (`gpt-6-luna`) - Ultra-fast, low latency
+    - GPT-6.2 Sol (`gpt-6.2-sol`) - Latest flagship reasoning model
+    - GPT-5.2 (`gpt-5.2`) - Previous flagship, stays selectable
+    - Removing a model? Add its id to `src/models/retiredModels.ts` so saved choices move to a working one
   - **Anthropic** (Via IPC bridge to avoid CORS):
     - Codex Sonnet 4.6 (`Codex-sonnet-4-6`) - Balanced performance
     - Codex Haiku 4.5 (`Codex-haiku-4-5`) - Fast with near-frontier intelligence
