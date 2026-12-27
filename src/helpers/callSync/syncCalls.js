@@ -71,7 +71,14 @@ class SyncCalls {
     const id = document.id;
     const existing = this.has(id) ? this.store.get(id) : null;
     const directory = this.store.syncedDirectory(id);
-    const added = arrived.map(({ manifest, file }) => this.copies.place(directory, manifest, file));
+    const added = arrived.map(({ manifest, file }, index) =>
+      this.copies.place(
+        directory,
+        manifest,
+        file,
+        arrived.slice(index + 1).some((later) => later.file === file)
+      )
+    );
     const audio = [...(existing?.audio || []), ...added];
     const patch = {
       ...toItemPatch(document),

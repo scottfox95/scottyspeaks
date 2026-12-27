@@ -387,6 +387,24 @@ class MeetingStore {
         at: item.syncedAt || item.updatedAt,
       });
     }
+    if (patch.speakers) {
+      const names = item.speakers || {};
+      // A name given on another device and replaced here survives in a copy of
+      // the transcript as it read there.
+      const lost = Object.keys(names).some(
+        (key) => names[key] && patch.speakers[key] !== undefined && patch.speakers[key] !== names[key]
+      );
+      const text = lost ? require("./callSync/callDocument").transcriptText(item) : "";
+      if (text?.trim() && !replaced.some((entry) => entry.text === text))
+        replaced.push({
+          id: hash(`transcript\0${text}`).slice(0, 32),
+          kind: "transcript",
+          text,
+          from: item.recordedOn || "",
+          at: item.syncedAt || item.updatedAt,
+        });
+      patch = { ...patch, speakers: { ...names, ...patch.speakers } };
+    }
     this.save(id, patch, revision);
     if (!replaced.length) return this.get(id);
     const ids = new Set(replaced.map((entry) => entry.id));

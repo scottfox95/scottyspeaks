@@ -29,7 +29,7 @@ export interface Meeting {
   autoStopped?: boolean;
   autoStopSeconds?: number;
   /** Set only when the person marked or answered it; see callSync/sharingRule.js. */
-  sharing?: import("./callSync").CallSharing;
+  sharing?: import("./callSync").CallSharing | "ask";
   /** Arrived from another device, named in recordedOn. */
   received?: boolean;
   recordedOn?: string;

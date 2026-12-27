@@ -7,6 +7,8 @@
 //   "work"  answered "this is a work call" on a work Mac
 //   "mine"  answered "mine", or sent on purpose
 //   unset   no answer yet
+// "ask" is written by this app, never chosen: the call was still unanswered
+// when a work Mac was relabelled, so it keeps asking (see unanswered below).
 // call.received is set only on calls that arrived from another device.
 const SHARING = ["mine", "work", "keep"];
 
@@ -29,4 +31,9 @@ function sharingDecision(call, config) {
   return { send: true, reason: "new" };
 }
 
-module.exports = { sharingDecision, SHARING };
+// Whether a work Mac would still be waiting for an answer about this call,
+// whatever the settings say now.
+const unanswered = (call) =>
+  sharingDecision(call, { mode: "member", on: true, workMac: true }).reason === "ask";
+
+module.exports = { sharingDecision, unanswered, SHARING };

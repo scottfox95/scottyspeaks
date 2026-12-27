@@ -165,6 +165,11 @@ export default function MeetingsView() {
         // The same text arrived changed from another device: keep both versions.
         const fromSync = !!latest.syncedAt && latest.syncedAt !== base.syncedAt;
         if (collided && !fromSync) throw e;
+        // Only the names changed here; the others may be newer over there.
+        if (collided && patch.speakers)
+          patch.speakers = Object.fromEntries(
+            Object.entries(patch.speakers).filter(([key, name]) => base.speakers?.[key] !== name)
+          );
         saved = await unwrap(
           api.save({ id: value.id, revision: latest.revision, patch, keepBoth: collided })
         );

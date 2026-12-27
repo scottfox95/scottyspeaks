@@ -6,7 +6,7 @@ const { SyncCalls } = require("./syncCalls");
 const { AudioCopies } = require("./audioCopies");
 const { SyncHub } = require("./syncHub");
 const { SyncMember } = require("./syncMember");
-const { SHARING } = require("./sharingRule");
+const { SHARING, unanswered } = require("./sharingRule");
 const { tailnetAddress, isTailnetAddress } = require("./tailnet");
 const { transcriptText, toDocument, hash } = require("./callDocument");
 
@@ -44,7 +44,15 @@ class CallSyncService {
     this.calls = new SyncCalls({ store, files: this.files, copies: this.copies, isBusy });
     const shared = { files: this.files, calls: this.calls, copies: this.copies, store };
     this.makeHub = () =>
-      new SyncHub({ ...shared, audioEvidence, strings, onChange, allowAddress, ...timing });
+      new SyncHub({
+        ...shared,
+        audioEvidence,
+        isRecording,
+        strings,
+        onChange,
+        allowAddress,
+        ...timing,
+      });
     this.makeMember = () =>
       new SyncMember({
         ...shared,
@@ -52,6 +60,7 @@ class CallSyncService {
         isRecording,
         onChange,
         allowAddress,
+        localAddress: address,
         ...timing,
       });
     this.hub = null;
@@ -163,6 +172,7 @@ class CallSyncService {
       );
     }
     this.vault.write(reply.token);
+    if (!workMac) this.holdUnanswered();
     this.files.setConfig({
       mode: "member",
       on: true,
@@ -190,9 +200,19 @@ class CallSyncService {
     this.files.setConfig({ mode: "off", on: false, hubAddress: "", hubName: "", sendFrom: null });
     this.onChange();
   }
+  // Calls a work Mac never got an answer about stay unanswered when the Mac is
+  // relabelled as a personal one, instead of starting to leave.
+  holdUnanswered() {
+    if (this.config.workMac !== true) return;
+    for (const id of this.calls.ids()) {
+      const call = this.calls.summary(id);
+      if (call && !call.sharing && unanswered(call)) this.store.update(id, { sharing: "ask" });
+    }
+  }
   setWorkMac({ workMac, workName }) {
     if (typeof workMac !== "boolean") throw new Error("callSync.errors.chooseMac");
     if (workMac && this.config.mode === "hub") throw new Error("callSync.errors.workHub");
+    if (!workMac) this.holdUnanswered();
     this.files.setConfig({
       workMac,
       ...(workName === undefined ? {} : { workName: String(workName).trim().slice(0, 40) }),

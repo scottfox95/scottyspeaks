@@ -48,7 +48,8 @@ class SyncHub {
     copies,
     store,
     audioEvidence,
-    strings = () => ({}),
+    isRecording = () => false,
+    strings =() => ({}),
     onChange = () => {},
     allowAddress = isTailnetAddress,
     freeBytes = (directory) => {
@@ -62,7 +63,9 @@ class SyncHub {
     Object.assign(this, { allowAddress, freeBytes, settleMs, now });
     this.server = null;
     this.pairing = null;
+    this.isRecording = isRecording;
     this.uploading = new Set();
+    this.connected = new Map(); // socket -> device id
   }
   async start(host, port) {
     const server = http.createServer((request, response) => {
@@ -127,6 +130,8 @@ class SyncHub {
   removeDevice(id) {
     this.files.devices = this.files.devices.filter((device) => device.id !== id);
     this.files.saveDevices();
+    // Whatever the device is sending or fetching right now ends here.
+    for (const [socket, owner] of this.connected) if (owner === id) socket.destroy();
     for (const name of fs.readdirSync(this.files.path("incoming")))
       if (name.startsWith(`${id}-`)) fs.rmSync(this.files.incoming(name), { force: true });
   }
@@ -141,8 +146,15 @@ class SyncHub {
       (entry) => entry.kind === kind && digest && same(entry.tokenHash, digest)
     );
     if (!device) throw new HttpError(401, "notPaired");
+    const { socket } = request;
+    if (!this.connected.has(socket)) socket.once("close", () => this.connected.delete(socket));
+    this.connected.set(socket, device.id);
     device.lastSeenAt = new Date(this.now()).toISOString();
     return device;
+  }
+  // Asked again after any wait: the device may have been removed meanwhile.
+  stillPaired(device) {
+    if (!this.files.devices.includes(device)) throw new HttpError(401, "notPaired");
   }
 
   // ---- calls -------------------------------------------------------------
@@ -151,8 +163,8 @@ class SyncHub {
   version(id) {
     if (this.files.state.deleted[id] || !this.calls.decision(id).send) return null;
     const call = this.calls.summary(id);
-    if (!call || call.blank || this.calls.busy(id)) return null;
     const known = this.files.state.calls[id];
+    if (!call || (call.blank && !known) || this.calls.busy(id)) return null;
     // A call finished moments ago waits, so there is time to mark it.
     if (!known && !call.received && this.now() - Date.parse(call.updatedAt) < this.settleMs)
       return null;
@@ -214,6 +226,7 @@ class SyncHub {
         fs.rmSync(part, { force: true });
         throw new HttpError(422, "checksum");
       }
+      this.stillPaired(device);
       fs.renameSync(part, this.done(device, sha));
       return { received: size, complete: true };
     } finally {
@@ -280,6 +293,8 @@ class SyncHub {
       });
     }
     const device = this.authenticate(request, "mac");
+    // Recording comes first: Macs wait until it ends.
+    if (this.isRecording()) throw new HttpError(423, "recording");
     if (method === "GET" && parts[0] === "changes" && parts.length === 1) {
       const calls = [];
       for (const id of this.calls.ids()) {
@@ -300,20 +315,28 @@ class SyncHub {
     }
     if (parts[0] === "calls" && ID.test(parts[1] || "")) {
       const id = parts[1];
-      if (method === "PUT" && parts.length === 2)
-        return json(response, 200, this.accept(device, id, await readJson(request, MAX_JSON)));
+      if (method === "PUT" && parts.length === 2) {
+        const body = await readJson(request, MAX_JSON);
+        this.stillPaired(device);
+        return json(response, 200, this.accept(device, id, body));
+      }
       if (method === "GET") {
         if (!this.version(id)) throw new HttpError(404, "notFound");
         if (parts.length === 2) {
-          const audio = await this.manifest(id);
-          // Preparing audio takes time; read version and text together after it.
+          // Preparing audio takes time. The list must belong to the version it
+          // is sent with, so a call that changed meanwhile is asked for again.
           const version = this.version(id);
-          if (!version) throw new HttpError(404, "notFound");
+          const audio = await this.manifest(id);
+          this.stillPaired(device);
+          const now = this.version(id);
+          if (!now) throw new HttpError(404, "notFound");
+          if (now !== version) throw new HttpError(423, "busy");
           return json(response, 200, { version, document: this.calls.document(id), audio });
         }
         if (parts.length === 4 && parts[2] === "audio" && SHA.test(parts[3])) {
           for (const entry of this.calls.summary(id)?.audio || []) {
             const copy = await this.copies.prepare(id, entry);
+            this.stillPaired(device);
             if (copy.manifest.sha256 !== parts[3]) continue;
             if (!this.version(id)) throw new HttpError(404, "notFound");
             return sendFile(request, response, copy.path, "application/octet-stream");
@@ -347,7 +370,7 @@ class SyncHub {
       );
       return json(response, 200, {});
     }
-    this.authenticate(request, "phone");
+    const device = this.authenticate(request, "phone");
     if (!["GET", "HEAD"].includes(method) || parts[1] !== "calls")
       throw new HttpError(404, "notFound");
     if (parts.length === 2) {
@@ -400,6 +423,7 @@ class SyncHub {
       const present = new Set(this.calls.summary(id).audio.map((entry) => entry.file));
       const inputs = playbackInputs(item).filter((input) => present.has(input.file));
       const file = await this.audioEvidence.prepare(directory, inputs);
+      this.stillPaired(device);
       if (!this.version(id)) throw new HttpError(404, "notFound");
       return sendFile(
         request,

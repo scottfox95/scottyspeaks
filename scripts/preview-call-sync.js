@@ -109,6 +109,12 @@ async function main() {
   if (!folder) throw new Error("Usage: node scripts/preview-call-sync.js <empty data folder> [port]");
   const root = path.resolve(folder);
   if (/Application Support/i.test(root)) throw new Error("Use a disposable folder, not app data");
+  // Only a folder this script made is ever opened, so it can't serve real calls.
+  const marker = path.join(root, "made-up-calls-only");
+  if (fs.existsSync(root) && fs.readdirSync(root).length && !fs.existsSync(marker))
+    throw new Error("That folder isn't empty and wasn't made by this script");
+  fs.mkdirSync(root, { recursive: true });
+  fs.writeFileSync(marker, "");
   const store = new MeetingStore(path.join(root, "call-notes"));
   if (!store.index.ids.length)
     for (const { ago, lines, from, ...fields } of CALLS) {

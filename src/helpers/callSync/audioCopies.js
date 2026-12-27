@@ -168,8 +168,9 @@ class AudioCopies {
   }
   // Moves a verified download into a call's folder and returns its audio entry.
   // An existing file is never replaced: identical content is reused, different
-  // content gets a new name.
-  place(directory, manifest, verified) {
+  // content gets a new name. `shared`: another entry still needs this download
+  // (two silent tracks are the same file), so it is copied, not moved.
+  place(directory, manifest, verified, shared = false) {
     let relative = `${manifest.key}${manifest.ext}`;
     const parent = path.dirname(path.join(directory, relative));
     fs.mkdirSync(parent, { recursive: true, mode: 0o700 });
@@ -183,11 +184,16 @@ class AudioCopies {
     if (taken()) relative = `${manifest.key}-${manifest.sha256.slice(0, 12)}${manifest.ext}`;
     if (taken()) throw new Error("Audio file already exists");
     const destination = path.join(directory, relative);
-    if (fs.existsSync(destination)) fs.rmSync(verified, { force: true });
-    else {
+    if (!fs.existsSync(destination)) {
       fs.chmodSync(verified, 0o600);
-      fs.renameSync(verified, destination);
-    }
+      if (shared)
+        fs.copyFileSync(
+          verified,
+          destination,
+          fs.constants.COPYFILE_EXCL | fs.constants.COPYFILE_FICLONE
+        );
+      else fs.renameSync(verified, destination);
+    } else if (!shared) fs.rmSync(verified, { force: true });
     return {
       file: relative,
       source: manifest.source,

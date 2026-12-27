@@ -4,7 +4,7 @@ const http = require("http");
 const fs = require("fs");
 const { ID, cleanDocument, fingerprint, mergeDocuments } = require("./callDocument");
 const { cleanManifest, sha256File, entryKey } = require("./audioCopies");
-const { isTailnetAddress } = require("./tailnet");
+const { isTailnetAddress, tailnetAddress } = require("./tailnet");
 
 const CHUNK = 4 * 1024 * 1024;
 const MIN_FREE = 2 * 1024 ** 3;
@@ -24,6 +24,7 @@ class SyncMember {
     isRecording = () => false,
     onChange = () => {},
     allowAddress = isTailnetAddress,
+    localAddress = tailnetAddress,
     freeBytes = (directory) => {
       const stats = fs.statfsSync(directory);
       return stats.bavail * stats.bsize;
@@ -34,6 +35,7 @@ class SyncMember {
     now = Date.now,
   }) {
     Object.assign(this, { files, calls, copies, store, readToken, isRecording, onChange });
+    this.localAddress = localAddress;
     Object.assign(this, { allowAddress, freeBytes, settleMs, settleEditMs, chunkBytes, now });
     this.closed = false;
     this.running = null;
@@ -55,10 +57,15 @@ class SyncMember {
   open(method, route, { body, headers = {}, token, address, timeout = 60000 } = {}) {
     const host = address || this.files.config.hubAddress;
     if (!this.allowAddress(host)) return Promise.reject(failure("badAddress"));
+    // Without Tailscale the same address range could belong to someone else's
+    // network. Nothing is sent, and every connection starts from the tunnel.
+    const localAddress = this.localAddress();
+    if (!localAddress) return Promise.reject(failure("offline"));
     return new Promise((resolve, reject) => {
       const request = http.request(
         {
           host,
+          localAddress,
           port: this.files.config.port,
           method,
           path: `/sync/v1/${route}`,
@@ -130,7 +137,7 @@ class SyncMember {
     } catch (error) {
       if (error.code === "closed") return;
       this.health =
-        error.code === "paused" ? "paused" : error.status === 401 ? "notPaired" : "offline";
+        error.code === "paused" || error.code === "recording" ? "paused" : error.status === 401 ? "notPaired" : "offline";
     }
   }
   async round() {
@@ -145,7 +152,10 @@ class SyncMember {
     }
     await this.withdraw();
     let again = false;
+    const failed = new Set();
     const each = async (id, work) => {
+      // What went wrong while fetching a call stands until fetching works.
+      if (failed.has(id)) return;
       this.checkpoint();
       try {
         if (await work()) again = true;
@@ -154,13 +164,16 @@ class SyncMember {
         // Lost connection, unpaired, paused: stop the pass. Anything else is
         // this one call's problem and must not hold up the others.
         if (!error.status && !error.local) throw error;
-        if (error.status === 401) throw error;
+        if (error.status === 401 || error.code === "recording") throw error;
+        failed.add(id);
         this.problems.set(id, error.code);
       }
     };
     const listed = (Array.isArray(changes.calls) ? changes.calls : []).filter((entry) =>
       ID.test(entry?.id)
     );
+    // Listed again after being held back on the hub: shared once more.
+    for (const { id } of listed) delete this.files.state.calls[id]?.gone;
     for (const entry of listed) await each(entry.id, () => this.pull(entry.id, entry.version));
     for (const id of this.calls.ids()) await each(id, () => this.push(id));
     const alive = new Set([...this.calls.ids(), ...listed.map((entry) => entry.id)]);
@@ -284,8 +297,9 @@ class SyncMember {
   pending(id) {
     if (this.files.state.deleted[id] || !this.calls.decision(id).send) return null;
     const call = this.calls.summary(id);
-    if (!call || call.blank || this.calls.busy(id)) return null;
     const known = this.files.state.calls[id];
+    // An empty call is not worth sending, but emptying a shared one is an edit.
+    if (!call || (call.blank && !known) || this.calls.busy(id)) return null;
     if (known?.gone) return null;
     const audio = call.audio.filter((entry) => !known?.keys?.includes(entryKey(entry)));
     if (known && !audio.length && sameFingerprint(known.base, call.fingerprint)) return null;
@@ -332,7 +346,7 @@ class SyncMember {
       }
       // Changed on the hub meanwhile: merge it on the next round, then send.
       if (error.status === 409 && error.code === "changed") return true;
-      if (error.status === 423) return false;
+      if (error.status === 423 && error.code !== "recording") return false;
       if (error.status === 410) {
         // Deleted or kept back on the hub. This Mac's copy is untouched.
         this.files.state.calls[id] = { ...(known || {}), gone: true };
@@ -355,9 +369,14 @@ class SyncMember {
       while (!state.complete) {
         this.mustSend(id);
         const offset = state.received;
-        const buffer = Buffer.alloc(Math.min(this.chunkBytes, manifest.size - offset));
+        const buffer = Buffer.alloc(
+          Math.max(0, Math.min(this.chunkBytes, manifest.size - offset))
+        );
         const { bytesRead } = await input.read(buffer, 0, buffer.length, offset);
-        if (bytesRead !== buffer.length || !bytesRead) throw this.local("audioUnreadable");
+        // Everything may have arrived before the hub could check it; an empty
+        // piece asks it to finish.
+        if (offset > manifest.size || bytesRead !== buffer.length)
+          throw this.local("audioUnreadable");
         this.mustSend(id);
         state = await this.json("PUT", `${route}?size=${manifest.size}&offset=${offset}`, {
           body: buffer,
