@@ -14,6 +14,8 @@ const DEFAULT_CONFIG = {
   workName: "",
   hubAddress: "",
   port: DEFAULT_PORT,
+  // Hub only: the folder Echad picks files up from. Empty: nothing can be given.
+  echadFolder: "",
 };
 
 function readJson(file, fallback) {
@@ -47,6 +49,8 @@ class SyncFiles {
     // deleted: id -> when it was deleted here, so it is never fetched again
     // audio:   id -> file -> checksum of the copy that is sent
     // relay:   the hub's record of calls passing through (relay.js)
+    // given:   id -> when it was last given to Echad from here, and a checksum
+    // echadSaved: the same on the hub, for the files it saved
     this.state = {
       epoch: crypto.randomUUID(),
       calls: {},
@@ -103,6 +107,7 @@ class SyncFiles {
     if (origin) (this.state.deletedCopies ||= {})[id] = true;
     delete this.state.calls[id];
     delete this.state.audio[id];
+    delete this.state.given?.[id];
     this.saveState();
     fs.rmSync(this.path("outgoing", id), { recursive: true, force: true });
   }

@@ -1,6 +1,7 @@
 // Owns sync on this Mac: settings, the hub server, the sync schedule, and what
 // the app shows about it. No Electron in here, so tests and the phone preview
 // run it as is.
+const fs = require("fs");
 const crypto = require("crypto");
 const { SyncFiles } = require("./syncFiles");
 const { SyncCalls } = require("./syncCalls");
@@ -12,8 +13,10 @@ const { HUB, linked } = require("./links");
 const { whereCalls } = require("./whereCalls");
 const { tailnetAddress, isTailnetAddress } = require("./tailnet");
 const { transcriptText, toDocument, hash } = require("./callDocument");
+const { toGift, textPrint, giftText, giftName } = require("./echadFile");
 
 const EVERY_MS = 60000;
+const UNDO_MS = 7000;
 const SWEEP_MS = 6 * 3600 * 1000;
 
 class CallSyncService {
@@ -32,8 +35,11 @@ class CallSyncService {
     address = tailnetAddress,
     allowAddress = isTailnetAddress,
     everyMs = EVERY_MS,
+    undoMs = UNDO_MS,
     timing = {},
   }) {
+    this.undoMs = undoMs;
+    this.giving = new Map(); // call id -> { timer } | { sending } | { failed }
     this.files = new SyncFiles(root);
     this.store = store;
     this.vault = vault;
@@ -104,6 +110,8 @@ class CallSyncService {
   async stop() {
     clearInterval(this.timer);
     clearInterval(this.sweeper);
+    for (const { timer } of this.giving.values()) clearTimeout(timer);
+    this.giving.clear();
     await this.serial(() => this.halt());
   }
   serial(work) {
@@ -242,7 +250,13 @@ class CallSyncService {
     }
     this.vault.clear();
     this.forgetAgreed();
-    this.files.setConfig({ mode: "off", on: false, hubAddress: "", hubName: "" });
+    this.files.setConfig({
+      mode: "off",
+      on: false,
+      hubAddress: "",
+      hubName: "",
+      echadFolder: "",
+    });
     this.onChange();
   }
   // Calls a work Mac never got an answer about stay unanswered when the Mac is
@@ -292,6 +306,7 @@ class CallSyncService {
   // ---- one call ----------------------------------------------------------
   setSharing(id, sharing) {
     if (!SHARING.includes(sharing)) throw new Error("Invalid choice");
+    if (sharing !== "mine") this.undoGive(id);
     const item = this.store.update(id, { sharing });
     this.onChange();
     return item;
@@ -304,6 +319,83 @@ class CallSyncService {
     const item = this.store.update(id, { sendTo });
     this.onChange();
     return item;
+  }
+  // ---- Echad --------------------------------------------------------------
+  // The folder Echad picks files up from, on the hub. Null turns giving off.
+  setEchadFolder(folder) {
+    this.runningHub();
+    if (folder) {
+      try {
+        if (!fs.statSync(folder).isDirectory()) throw new Error();
+        fs.accessSync(folder, fs.constants.W_OK);
+      } catch {
+        throw new Error("callSync.errors.echadFolder");
+      }
+    }
+    this.files.setConfig({ echadFolder: folder || "" });
+    // Turned off or moved: taps still waiting are undone, old failures forgotten.
+    for (const id of [...this.giving.keys()]) this.undoGive(id);
+    // The other Macs hear of it at their next check.
+    const { policy } = this.files.state;
+    if (policy) policy.echad = !!folder;
+    this.files.saveState();
+    this.onChange();
+  }
+  // A tap on one call. It waits a few seconds so it can be undone, then goes
+  // once; the sharing rule is asked now and again as it leaves. Closing the app
+  // in between sends nothing.
+  giveToEchad(id, again = false) {
+    if (!this.active() || !this.files.state.policy?.echad) throw new Error("callSync.errors.echadOff");
+    if (this.calls.whyNotEchad(id)) throw new Error("callSync.errors.echadRefused");
+    if (this.giving.has(id) && !this.giving.get(id).failed) return;
+    const timer = setTimeout(() => void this.sendToEchad(id, again), this.undoMs);
+    this.giving.set(id, { timer });
+    this.onChange();
+  }
+  undoGive(id) {
+    const giving = this.giving.get(id);
+    if (!giving || giving.sending) return;
+    clearTimeout(giving.timer);
+    this.giving.delete(id);
+    this.onChange();
+  }
+  async sendToEchad(id, again) {
+    this.giving.set(id, { sending: true });
+    this.onChange();
+    try {
+      if (!this.member) throw Object.assign(new Error(), { code: "offline" });
+      await this.member.give(id, { again });
+      this.giving.delete(id);
+    } catch (error) {
+      // Marked, deleted or recorded into since the tap: the call says why itself.
+      if (error.code === "refused" || !this.calls.has(id)) this.giving.delete(id);
+      else {
+        const known = { paused: "recording", recording: "recording" };
+        const failed = ["takenBack", "echadFolder", "echadOff"].includes(error.code)
+          ? error.code
+          : known[error.code] || (error.status ? "other" : "offline");
+        this.giving.set(id, { failed });
+      }
+    }
+    this.onChange();
+  }
+  // What to show about one call and Echad.
+  echadState(id) {
+    const given = this.files.state.given?.[id];
+    const call = this.calls.summary(id);
+    const { sending, failed } = this.giving.get(id) || {};
+    return {
+      blocked: this.calls.whyNotEchad(id),
+      going: !this.giving.has(id) || failed ? null : sending ? "sending" : "soon",
+      failed: failed || null,
+      givenAt: given?.at || null,
+      changed: !!given && !!call && textPrint(call.fingerprint) !== given.print,
+    };
+  }
+  // Exactly the file Echad would get, to look at first.
+  echadFile(id) {
+    const gift = toGift(this.store.get(id), this.config.deviceName);
+    return { name: `${giftName(gift)}.md`, text: giftText(gift) };
   }
   // Swaps in or dismisses the other side of a conflicting edit.
   resolveVersion(id, versionId, use) {
@@ -373,6 +465,11 @@ class CallSyncService {
       // Where each call recorded here goes.
       goesTo: Object.fromEntries(ids.map((id) => [id, this.calls.destinations(id).to])),
       devices: policy?.devices || [],
+      // Null until a folder for Echad is chosen on the hub.
+      echad:
+        active && policy?.echad
+          ? Object.fromEntries(ids.map((id) => [id, this.echadState(id)]))
+          : null,
       hub: mode === "hub" ? this.hubStatus(code) : null,
       member:
         mode === "member"
@@ -408,6 +505,7 @@ class CallSyncService {
       port: this.port || this.config.port,
       code: code ? { kind: code.kind, code: code.code, expiresAt: code.expiresAt } : null,
       heldBytes: bytes,
+      echadFolder: this.config.echadFolder,
       links: this.files.links.map(({ from, to, earlier }) => ({ from, to, earlier })),
       devices: [
         { id: HUB, kind: "mac", name: this.config.deviceName, lastSeenAt: null },

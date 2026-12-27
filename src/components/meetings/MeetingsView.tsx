@@ -3,6 +3,7 @@ import { CallAgentPanel } from "./CallAgentPanel";
 import { MeetingAudioPlayer, type MeetingAudioHandle } from "./MeetingAudioPlayer";
 import { TrimRecording } from "./TrimRecording";
 import { CallSyncRow, CallSyncSettings, useCallSync } from "./CallSync";
+import { EchadRow } from "./CallEchad";
 import RecordingAlertBanner from "../RecordingAlertBanner";
 import { editable, changedFields, rebaseDraft } from "./meetingDraft";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -131,7 +132,9 @@ export default function MeetingsView() {
       listGeneration.current++;
     };
   }, [query, refreshList]);
-  const { status: sync, setStatus: setSync } = useCallSync();
+  const { status: sync, setStatus: setSync, refresh: refreshSync } = useCallSync();
+  // A saved edit or a finished transcript changes what can go to Echad.
+  useEffect(() => void refreshSync(), [refreshSync, meeting?.id, meeting?.revision]);
   // Calls that arrived, changed or left while this page is open.
   const syncOn = !!sync?.on;
   useEffect(() => {
@@ -1014,6 +1017,47 @@ export default function MeetingsView() {
                           )
                         );
                         await refreshList();
+                      })
+                    }
+                  />
+                )}
+                {sync?.echad && (
+                  <EchadRow
+                    meeting={meeting}
+                    status={sync}
+                    disabled={busy}
+                    onGive={(again) =>
+                      act(async () => {
+                        await flush();
+                        setSync(
+                          await unwrap(
+                            window.electronAPI.callSync!.giveToEchad({ id: meeting.id, again })
+                          )
+                        );
+                      })
+                    }
+                    // Not through act(): undoing never waits for anything else.
+                    onUndo={() =>
+                      void unwrap(window.electronAPI.callSync!.undoGive({ id: meeting.id }))
+                        .then(setSync)
+                        .catch((e) => setError(e.message))
+                    }
+                    onShare={(sharing) =>
+                      act(async () => {
+                        await flush();
+                        adopt(
+                          await unwrap(
+                            window.electronAPI.callSync!.setSharing({ id: meeting.id, sharing })
+                          )
+                        );
+                      })
+                    }
+                    loadFile={(show) =>
+                      act(async () => {
+                        await flush();
+                        show(
+                          await unwrap(window.electronAPI.callSync!.echadFile({ id: meeting.id }))
+                        );
                       })
                     }
                   />

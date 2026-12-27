@@ -1295,6 +1295,42 @@
     "deleteVersionHelp": "Dieser Text wird endgültig gelöscht.",
     "localHelp": "Auf diesem Mac mit deinem heruntergeladenen Modell transkribiert. Kein Cloud-Fallback.",
     "localTranscription": "Lokale Transkription",
+    "echad": {
+      "help": "Wähle den Ordner, aus dem Echad Dateien abholt. Jedes Gespräch, hier und auf deinen anderen Macs, hat dann eine Taste, die Echad Transkript und Notizen gibt. Ohne diesen Klick wird nichts gesendet.",
+      "cloud": "Liegt der Ordner in iCloud Drive, gelangen diese Dateien auch zu iCloud.",
+      "choose": "Ordner wählen",
+      "change": "Ordner ändern",
+      "savesTo": "Gespräche für Echad werden in „{{folder}}“ gespeichert.",
+      "stop": "Ausschalten",
+      "give": "Dieses Gespräch an Echad geben",
+      "giveNew": "Echad die neue Version geben",
+      "giveAgain": "Erneut geben",
+      "what": "Sendet Transkript und Notizen, kein Audio.",
+      "notesOnly": "Sendet nur die Notizen. Es gibt noch kein Transkript.",
+      "see": "Ansehen, was Echad bekommt",
+      "seeHelp": "Eine Textdatei, gespeichert auf {{hub}}. Kein Audio.",
+      "soon": "Geht in wenigen Sekunden an Echad.",
+      "noMore": "Echad behält diese Kopie. Neue Änderungen werden nicht gesendet.",
+      "going": "Gespräch geht an Echad…",
+      "undo": "Rückgängig",
+      "given": "An Echad gegeben: {{time}}.",
+      "changed": "Das Gespräch wurde seitdem geändert.",
+      "mine": "Es ist meins",
+      "blocked": {
+        "keep": "Gespräche, die auf diesem Mac bleiben, können nicht an Echad gehen.",
+        "work": "Gespräche von {{work}} können nicht an Echad gehen.",
+        "ask": "Beantworte zuerst „{{question}}“.",
+        "empty": "Transkribiere dieses Gespräch zuerst."
+      },
+      "failed": {
+        "offline": "{{hub}} ist nicht erreichbar. Prüfe, ob Tailscale an ist und ScottySpeaks dort geöffnet ist.",
+        "recording": "Es läuft eine Aufnahme. Versuche es danach erneut.",
+        "takenBack": "Der Mac, der dieses Gespräch aufgenommen hat, teilt es nicht mehr. Gib es von dort.",
+        "echadFolder": "{{hub}} konnte die Datei nicht speichern. Prüfe dort Echads Ordner in den Einstellungen der Gesprächsnotizen.",
+        "echadOff": "Echads Ordner ist auf {{hub}} nicht mehr festgelegt. Wähle ihn dort in den Einstellungen der Gesprächsnotizen.",
+        "other": "Dieses Gespräch ist nicht bei Echad angekommen."
+      }
+    },
     "errors": {
       "address": "Gib die Tailscale-Adresse des Hubs ein. Sie beginnt mit 100.",
       "code": "Dieser Code ist falsch oder abgelaufen. Hole auf dem Hub einen neuen.",
@@ -1302,7 +1338,10 @@
       "chooseMac": "Wähle aus, wessen Mac das ist.",
       "workHub": "Ein Arbeits-Mac kann nicht der Hub sein.",
       "hubOff": "Der Hub läuft noch nicht.",
-      "encryption": "macOS kann die Kopplung gerade nicht sicher speichern."
+      "encryption": "macOS kann die Kopplung gerade nicht sicher speichern.",
+      "echadFolder": "ScottySpeaks kann in diesem Ordner nicht speichern. Wähle einen anderen.",
+      "echadOff": "Wähle zuerst Echads Ordner auf dem Hub.",
+      "echadRefused": "Dieses Gespräch kann gerade nicht an Echad gehen."
     },
     "phone": {
       "title": "Gespräche",

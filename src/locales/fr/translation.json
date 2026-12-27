@@ -1295,6 +1295,42 @@
     "deleteVersionHelp": "Ce texte sera définitivement perdu.",
     "localHelp": "Transcrit sur ce Mac avec votre modèle téléchargé. Aucun repli vers le cloud.",
     "localTranscription": "Transcription locale",
+    "echad": {
+      "help": "Choisissez le dossier où Echad récupère ses fichiers. Chaque appel, ici et sur vos autres Mac, aura alors un bouton qui donne à Echad la transcription et les notes. Rien ne part sans ce clic.",
+      "cloud": "Si le dossier est dans iCloud Drive, ces fichiers vont aussi sur iCloud.",
+      "choose": "Choisir un dossier",
+      "change": "Changer de dossier",
+      "savesTo": "Les appels donnés à Echad sont enregistrés dans « {{folder}} ».",
+      "stop": "Désactiver",
+      "give": "Donner cet appel à Echad",
+      "giveNew": "Donner la nouvelle version à Echad",
+      "giveAgain": "Donner à nouveau",
+      "what": "Envoie la transcription et les notes, sans audio.",
+      "notesOnly": "Envoie seulement les notes. Il n’y a pas encore de transcription.",
+      "see": "Voir ce qu’Echad reçoit",
+      "seeHelp": "Un fichier texte, enregistré sur {{hub}}. Pas d’audio.",
+      "soon": "Part chez Echad dans quelques secondes.",
+      "noMore": "Echad garde cette copie. Les nouvelles modifications ne partiront pas.",
+      "going": "Envoi de cet appel à Echad…",
+      "undo": "Annuler l’envoi",
+      "given": "Donné à Echad : {{time}}.",
+      "changed": "L’appel a changé depuis.",
+      "mine": "C’est perso",
+      "blocked": {
+        "keep": "Les appels gardés sur ce Mac ne peuvent pas aller à Echad.",
+        "work": "Les appels {{work}} ne peuvent pas aller à Echad.",
+        "ask": "Répondez d’abord à « {{question}} ».",
+        "empty": "Transcrivez d’abord cet appel."
+      },
+      "failed": {
+        "offline": "{{hub}} est injoignable. Vérifiez que Tailscale est activé et que ScottySpeaks y est ouvert.",
+        "recording": "Un enregistrement est en cours. Réessayez quand il sera terminé.",
+        "takenBack": "Le Mac qui a enregistré cet appel ne le partage plus. Donnez-le depuis ce Mac.",
+        "echadFolder": "{{hub}} n’a pas pu enregistrer le fichier. Vérifiez-y le dossier d’Echad dans les réglages des notes d’appel.",
+        "echadOff": "Le dossier d’Echad n’est plus défini sur {{hub}}. Choisissez-le dans les réglages des notes d’appel de ce Mac.",
+        "other": "Cet appel n’est pas arrivé à Echad."
+      }
+    },
     "errors": {
       "address": "Saisissez l’adresse Tailscale du Mac central. Elle commence par 100.",
       "code": "Ce code est incorrect ou a expiré. Obtenez-en un nouveau sur le Mac central.",
@@ -1302,7 +1338,10 @@
       "chooseMac": "Indiquez à qui est ce Mac.",
       "workHub": "Un Mac professionnel ne peut pas être le Mac central.",
       "hubOff": "Le Mac central n’est pas encore actif.",
-      "encryption": "macOS ne peut pas stocker le jumelage de façon sécurisée pour le moment."
+      "encryption": "macOS ne peut pas stocker le jumelage de façon sécurisée pour le moment.",
+      "echadFolder": "ScottySpeaks ne peut pas enregistrer dans ce dossier. Choisissez-en un autre.",
+      "echadOff": "Choisissez d’abord le dossier d’Echad sur le Mac central.",
+      "echadRefused": "Cet appel ne peut pas aller à Echad pour le moment."
     },
     "phone": {
       "title": "Appels",

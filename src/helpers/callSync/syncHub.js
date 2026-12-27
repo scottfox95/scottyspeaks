@@ -18,12 +18,14 @@ const { HUB } = require("./links");
 const { speakerLabels } = require("../../utils/meetingSpeakers.mjs");
 const { isTailnetAddress } = require("./tailnet");
 const { renderPhonePage } = require("./phonePage");
+const { cleanGift, saveGift } = require("./echadFile");
 
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const CODE_MINUTES = 10;
 const CODE_TRIES = 5;
 const MAX_JSON = 64 * 1024 * 1024;
 const MAX_CHUNK = 16 * 1024 * 1024;
+const MAX_GIFT = 16 * 1024 * 1024;
 const MIN_FREE = 2 * 1024 ** 3;
 const PLAYABLE_MS = 3600 * 1000;
 const COOKIE = "ss_calls";
@@ -296,6 +298,8 @@ class SyncHub {
       this.onChange();
       return json(response, 200, {});
     }
+    if (parts.length === 3 && part === "echad" && method === "POST")
+      return json(response, 200, this.toEchad(device, id, await body(MAX_GIFT)));
     if (parts.length === 4 && part === "replies" && entry()?.origin === device.id) {
       if (!Object.hasOwn(entry().replies, item) || !relay.replyReady(id, item)) throw notFound();
       if (method === "GET") {
@@ -361,6 +365,29 @@ class SyncHub {
     this.onChange();
     if (!reply.missing.length) this.onArrived(device);
     return reply;
+  }
+  // One call, given to Echad by a tap on one of the Macs: saved as a text file
+  // in the folder chosen here. The hub keeps only the date and a checksum, so a
+  // lost answer followed by a second try doesn't make a second file.
+  toEchad(device, id, body) {
+    const gift = cleanGift(body.gift);
+    if (gift.id !== id) throw new HttpError(400, "badRequest");
+    const folder = this.files.config.echadFolder;
+    if (!folder) throw new HttpError(409, "echadOff");
+    if (this.relay.takenBack(id, device.id, body.received === true))
+      throw new HttpError(403, "takenBack");
+    const saved = (this.files.state.echadSaved ||= {});
+    const print = hash(gift);
+    if (saved[id]?.print === print && body.again !== true) return { at: saved[id].at };
+    const at = new Date(this.now());
+    try {
+      saveGift(folder, gift, { at });
+    } catch {
+      throw new HttpError(507, "echadFolder");
+    }
+    saved[id] = { at: at.toISOString(), print };
+    this.files.saveState();
+    return { at: saved[id].at };
   }
   stopCall(id) {
     const audience = this.relay.audience(id);

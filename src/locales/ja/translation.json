@@ -1295,6 +1295,42 @@
     "deleteVersionHelp": "このテキストは完全に削除されます。",
     "localHelp": "ダウンロード済みのモデルを使ってこのMac上で文字起こしします。クラウドへのフォールバックは行いません。",
     "localTranscription": "ローカル文字起こし",
+    "echad": {
+      "help": "Echadがファイルを受け取るフォルダを選んでください。このMacとほかのMacの各通話に、文字起こしとメモをEchadに渡すボタンが表示されます。ボタンを押さない限り何も送信されません。",
+      "cloud": "フォルダがiCloud Driveにある場合、ファイルはiCloudにも保存されます。",
+      "choose": "フォルダを選択",
+      "change": "フォルダを変更",
+      "savesTo": "Echadに渡した通話は「{{folder}}」に保存されます。",
+      "stop": "オフにする",
+      "give": "この通話をEchadに渡す",
+      "giveNew": "新しい版をEchadに渡す",
+      "giveAgain": "もう一度渡す",
+      "what": "文字起こしとメモを送信します。音声は含みません。",
+      "notesOnly": "メモだけを送信します。文字起こしはまだありません。",
+      "see": "Echadに渡す内容を見る",
+      "seeHelp": "{{hub}}に保存されるテキストファイル1つです。音声は含みません。",
+      "soon": "数秒後にEchadへ渡します。",
+      "noMore": "Echadはそのコピーを保持します。新しい変更は送信されません。",
+      "going": "この通話をEchadに渡しています…",
+      "undo": "取り消す",
+      "given": "Echadに渡しました：{{time}}。",
+      "changed": "その後、通話が変更されました。",
+      "mine": "自分の通話",
+      "blocked": {
+        "keep": "このMacに残す通話はEchadに渡せません。",
+        "work": "{{work}}の通話はEchadに渡せません。",
+        "ask": "先に「{{question}}」に答えてください。",
+        "empty": "先にこの通話を文字起こししてください。"
+      },
+      "failed": {
+        "offline": "{{hub}}に接続できません。Tailscaleがオンで、そのMacでScottySpeaksが開いているか確認してください。",
+        "recording": "録音中です。終わってからもう一度お試しください。",
+        "takenBack": "この通話を録音したMacは、もう共有していません。そのMacから渡してください。",
+        "echadFolder": "{{hub}}でファイルを保存できませんでした。そのMacの通話メモ設定でEchadのフォルダを確認してください。",
+        "echadOff": "{{hub}}でEchadのフォルダが設定されていません。そのMacの通話メモ設定で選んでください。",
+        "other": "この通話はEchadに届きませんでした。"
+      }
+    },
     "errors": {
       "address": "ハブのTailscaleアドレスを入力してください。100.で始まります。",
       "code": "コードが間違っているか、有効期限が切れています。ハブで新しいコードを取得してください。",
@@ -1302,7 +1338,10 @@
       "chooseMac": "これが誰のMacかを選択してください。",
       "workHub": "仕事用のMacはハブにできません。",
       "hubOff": "ハブはまだ起動していません。",
-      "encryption": "現在、macOSはペアリング情報を安全に保存できません。"
+      "encryption": "現在、macOSはペアリング情報を安全に保存できません。",
+      "echadFolder": "ScottySpeaksはそのフォルダに保存できません。別のフォルダを選んでください。",
+      "echadOff": "先にハブでEchadのフォルダを選んでください。",
+      "echadRefused": "この通話は今Echadに渡せません。"
     },
     "phone": {
       "title": "通話",

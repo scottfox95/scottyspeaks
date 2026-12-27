@@ -5,6 +5,7 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Toggle } from "../ui/toggle";
 import { CallSyncWhere, type Direction } from "./CallSyncWhere";
+import { EchadFolder } from "./CallEchad";
 import type { Meeting, MeetingResult } from "../../types/meeting";
 import type { CallSharing, CallSyncStatus } from "../../types/callSync";
 
@@ -22,7 +23,7 @@ export function useCallSync() {
     void refresh();
     return window.electronAPI.callSync?.onChanged(() => void refresh());
   }, [refresh]);
-  return { status, setStatus };
+  return { status, setStatus, refresh };
 }
 
 /** A button that says what will happen before it happens. */
@@ -423,6 +424,7 @@ function Hub({
       {hub.devices.length > 1 && (
         <WhoSends hub={hub} work={work} disabled={busy || !listening} run={run} />
       )}
+      <EchadFolder folder={hub.echadFolder || ""} disabled={busy || !listening} run={run} />
     </>
   );
 }

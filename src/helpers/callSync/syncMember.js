@@ -22,6 +22,7 @@ const {
 } = require("./callDocument");
 const { cleanManifest, sha256File, entryKey } = require("./audioCopies");
 const { linked } = require("./links");
+const { toGift, textPrint } = require("./echadFile");
 const { isTailnetAddress, tailnetAddress } = require("./tailnet");
 
 const CHUNK = 4 * 1024 * 1024;
@@ -175,11 +176,11 @@ class SyncMember {
     }
   }
   // The links and devices, as the hub has them now.
-  learn({ epoch, me, devices, links }) {
+  learn({ epoch, me, devices, links, echad }) {
     const { state } = this.files;
     if (typeof me !== "string" || !Array.isArray(devices) || !Array.isArray(links))
       throw failure("offline");
-    const policy = { me, devices, links };
+    const policy = { me, devices, links, echad: echad === true };
     const hubEpoch = `${epoch}/${me}`;
     if (state.hubEpoch === hubEpoch && equal(state.policy, policy)) return;
     // Another hub, one that started over, or a new pairing: what was agreed no
@@ -508,6 +509,19 @@ class SyncMember {
       if (error.status === 423 && error.code !== "recording") return false;
       throw error;
     }
+  }
+  // One call's transcript and notes to Echad, by way of the hub. Only ever
+  // called for a tap on that call; no pass, retry or link leads here.
+  async give(id, { again = false } = {}) {
+    this.checkpoint();
+    if (this.calls.whyNotEchad(id)) throw this.local("refused");
+    const { received, fingerprint: given } = this.calls.summary(id);
+    const gift = toGift(this.store.get(id), this.files.config.deviceName);
+    const { at } = await this.json("POST", `calls/${id}/echad`, { value: { gift, received, again } });
+    // Deleted here while it was on its way.
+    if (!this.calls.has(id)) return;
+    (this.files.state.given ||= {})[id] = { at: String(at), print: textPrint(given) };
+    this.files.saveState();
   }
   async readable(work) {
     try {

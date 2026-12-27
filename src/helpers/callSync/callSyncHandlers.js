@@ -79,6 +79,7 @@ function phoneStrings(i18n) {
 function registerCallSyncHandlers({
   app,
   ipcMain,
+  dialog,
   safeStorage,
   powerMonitor,
   Notification,
@@ -137,6 +138,22 @@ function registerCallSyncHandlers({
     createCode: ({ kind }) => service.createCode(kind),
     cancelCode: () => service.cancelCode(),
     removeDevice: ({ id }) => service.removeDevice(id),
+    // Choosing the folder here is also what lets macOS open it to this app.
+    chooseEchadFolder: async () => {
+      const drop = path.join(
+        app.getPath("home"),
+        "Library/Mobile Documents/com~apple~CloudDocs/Echad Drop"
+      );
+      const result = await dialog.showOpenDialog(windowManager.controlPanelWindow, {
+        properties: ["openDirectory"],
+        defaultPath: service.config.echadFolder || drop,
+      });
+      if (!result.canceled) service.setEchadFolder(result.filePaths[0]);
+    },
+    clearEchadFolder: () => service.setEchadFolder(null),
+    giveToEchad: ({ id, again }) => service.giveToEchad(id, again === true),
+    undoGive: ({ id }) => service.undoGive(id),
+    echadFile: ({ id }) => service.echadFile(id),
     syncNow: () => void service.syncNow(),
     setSharing: ({ id, sharing }) => service.setSharing(id, sharing),
     resolveVersion: ({ id, versionId, use }) => service.resolveVersion(id, versionId, use === true),
@@ -157,6 +174,7 @@ function registerCallSyncHandlers({
           "setSharing",
           "setDestinations",
           "resolveVersion",
+          "echadFile",
         ].includes(name);
         return { success: true, data: own ? data : service.status() };
       } catch (error) {

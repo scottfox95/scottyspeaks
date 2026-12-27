@@ -1295,6 +1295,42 @@
     "deleteVersionHelp": "這段文字將永久刪除。",
     "localHelp": "使用已下載的模型在這台 Mac 上轉錄。不會改用雲端。",
     "localTranscription": "本機轉錄",
+    "echad": {
+      "help": "選擇 Echad 讀取檔案的資料夾。之後，這台 Mac 和其他 Mac 上的每個通話都會有一個按鈕，可將轉錄和筆記交給 Echad。不點按就不會傳送任何內容。",
+      "cloud": "如果資料夾在 iCloud Drive 中，這些檔案也會存入 iCloud。",
+      "choose": "選擇資料夾",
+      "change": "更改資料夾",
+      "savesTo": "交給 Echad 的通話儲存在「{{folder}}」中。",
+      "stop": "關閉",
+      "give": "將此通話交給 Echad",
+      "giveNew": "將新版本交給 Echad",
+      "giveAgain": "再次交給 Echad",
+      "what": "傳送轉錄和筆記，不含音訊。",
+      "notesOnly": "僅傳送筆記，尚無轉錄。",
+      "see": "查看 Echad 收到的內容",
+      "seeHelp": "一個文字檔，儲存在 {{hub}} 上。不含音訊。",
+      "soon": "將在幾秒後交給 Echad。",
+      "noMore": "Echad 會保留該副本。新的變更不會傳送。",
+      "going": "正在將此通話交給 Echad…",
+      "undo": "復原",
+      "given": "已交給 Echad：{{time}}。",
+      "changed": "此後通話有變更。",
+      "mine": "是我的",
+      "blocked": {
+        "keep": "保留在這台 Mac 上的通話不能交給 Echad。",
+        "work": "{{work}} 通話不能交給 Echad。",
+        "ask": "請先回答「{{question}}」。",
+        "empty": "請先轉錄此通話。"
+      },
+      "failed": {
+        "offline": "無法連線到 {{hub}}。請確認 Tailscale 已開啟，且那台 Mac 上的 ScottySpeaks 已打開。",
+        "recording": "正在錄音。請在結束後重試。",
+        "takenBack": "錄製此通話的 Mac 已不再分享它。請在那台 Mac 上操作。",
+        "echadFolder": "{{hub}} 無法儲存檔案。請在那台 Mac 的通話筆記設定中檢查 Echad 的資料夾。",
+        "echadOff": "{{hub}} 上已不再設定 Echad 的資料夾。請在那台 Mac 的通話筆記設定中選擇。",
+        "other": "此通話未送達 Echad。"
+      }
+    },
     "errors": {
       "address": "請輸入中樞的 Tailscale 位址，以 100. 開頭。",
       "code": "驗證碼錯誤或已過期。請在中樞上取得新的驗證碼。",
@@ -1302,7 +1338,10 @@
       "chooseMac": "請選擇這是誰的 Mac。",
       "workHub": "工作用 Mac 不能作為中樞。",
       "hubOff": "中樞尚未執行。",
-      "encryption": "macOS 目前無法安全儲存配對資訊。"
+      "encryption": "macOS 目前無法安全儲存配對資訊。",
+      "echadFolder": "ScottySpeaks 無法在該資料夾中儲存檔案。請選擇其他資料夾。",
+      "echadOff": "請先在中樞上選擇 Echad 的資料夾。",
+      "echadRefused": "此通話目前不能交給 Echad。"
     },
     "phone": {
       "title": "通話",

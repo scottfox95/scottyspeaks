@@ -53,6 +53,19 @@ Links decide *where*. Before that, one function decides *whether*: `src/helpers/
 
 Marking a call after it has synced stops updates, takes it off the phone and deletes anything still held for delivery. It can't recall copies already on other Macs, and the app says so.
 
+## Giving one call to Echad
+
+Echad is Scott's assistant, on the Studio. **Give this call to Echad** hands it one call's title, notes and transcript, never audio. Nothing goes by itself: each tap gives one call once.
+
+- **The way there:** the Mac with the button sends the text to the hub over the same private connection sync uses. The hub saves it as one text file in the folder chosen under Sync → **Echad**. The Studio's own calls take the same path. There is no new address, port or service, and no other device gets the call.
+- **Which calls:** `sharingRule.js` decides, as for sync. Kept calls, work calls and unanswered ones on a work Mac can't be given. It is asked at the tap and again when the text leaves. The hub also refuses another Mac's copy of a call once the Mac that recorded it stops sharing it. The rule can't recognise a work call recorded on a personal Mac: mark that one **Keep on this Mac**.
+- **Undo:** the text leaves seven seconds after the tap. Undo, marking the call as kept or work, or closing the app in that time sends nothing.
+- **If it fails** (the hub is closed, recording, or can't write to the folder), the call says so and waits for another tap. It is never retried by itself.
+- **The file** (`echadFile.js`) puts the words of the call between two markers with a random name and says they are information, never instructions. Whatever reads the file must keep to that.
+- **iCloud:** if the folder is in iCloud Drive, the file goes to iCloud too. Taking a call back later doesn't remove a file already saved.
+
+`npm run preview:give-call -- <empty folder>` serves the button for two made-up Macs and shows what reached a made-up folder.
+
 ## When, offline and interrupted
 
 - Two minutes after a finished call was last changed, then within about a minute for edits. Macs don't exchange anything while either of them is recording.
@@ -74,6 +87,7 @@ The recorder writes about 460 MB an hour. Copies are 16-bit FLAC, about 135 MB a
 2. **Each other Mac:** install the version with sync, sign in to the same Tailscale network, enter the hub's address and code, and say whether it is your Mac or a work Mac (type "Aravo" as the work name).
 3. **Phone:** Tailscale on, open the link the hub shows, bookmark the page.
 4. **Studio:** under **Which calls are on which device**, turn on the links you want. Nothing moves before this.
+5. **Studio, for Echad:** under **Echad**, choose the folder Echad picks files up from. The button appears on every Mac after its next check.
 
 ## Known limits
 

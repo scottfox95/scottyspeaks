@@ -64,6 +64,10 @@ async function runCopy() {
     meetings,
     i18n: i18nMain,
     isAdvanced: () => true,
+    // Stands in for the folder picker.
+    dialog: {
+      showOpenDialog: async () => ({ canceled: false, filePaths: [process.env.ECHAD_FOLDER] }),
+    },
     options: {
       everyMs: 1000,
       timing: { settleMs: 0, settleEditMs: 0, chunkBytes: 128 * 1024 },
@@ -144,11 +148,13 @@ async function runBoth() {
   const address = tailnetAddress();
   if (!address) throw new Error("Tailscale isn't connected on this Mac");
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "ss-call-sync-ui-"));
+  const drop = path.join(temp, "Echad Drop");
+  fs.mkdirSync(drop);
   const running = new Set();
   let server;
 
   async function open(name) {
-    const env = { ...process.env, CALL_SYNC_ROLE: name };
+    const env = { ...process.env, CALL_SYNC_ROLE: name, ECHAD_FOLDER: drop };
     delete env.ELECTRON_RUN_AS_NODE;
     const child = spawn(
       require("electron"),
@@ -356,6 +362,23 @@ async function runBoth() {
     await laptop.press("Mine: sync it");
     await until(() => again.call("Made while offline"), "offline call on the hub");
     step("The hub was closed and reopened; the laptop caught up without pairing again");
+
+    assert.ok(!(await laptop.has("Give this call to Echad")), "no button before a folder is chosen");
+    await again.press("Call note settings");
+    await again.press("Choose folder");
+    await until(() => again.has("are saved in “Echad Drop”"), "Echad's folder on the hub");
+    await laptop.press("Give this call to Echad");
+    await laptop.press("Undo");
+    await until(() => laptop.has("Sends the notes only."), "the call given back");
+    await laptop.press("Give this call to Echad");
+    await until(() => laptop.has("Given to Echad"), "the call given");
+    const given = fs.readdirSync(drop);
+    assert.equal(given.length, 1);
+    assert.match(given[0], /^\d{4}-\d\d-\d\d Call - Made while offline\.md$/);
+    assert.match(fs.readFileSync(path.join(drop, given[0]), "utf8"), /## Notes\n\nLater\n/);
+    await laptop.select("Work call");
+    await until(() => laptop.has("Work calls can't go to Echad."), "the work call refused");
+    step("A tap on the laptop saved that one call in Echad's folder; undo and the work call didn't");
 
     await again.select("Stays on the hub");
     await until(
