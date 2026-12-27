@@ -237,13 +237,11 @@ function initializeCoreManagers() {
     dialog,
     safeStorage: require("electron").safeStorage,
     powerMonitor: require("electron").powerMonitor,
-    Notification: require("electron").Notification,
     windowManager,
     audioEvidence,
     meetings,
     i18n: i18nMain,
     isAdvanced: () => appMode.isAdvanced(),
-    openControlPanel: () => void trayManager?.showControlPanelFromTray?.(),
   });
   appMode.on("change", () => void callSync.tick());
   recordingActive = () => !!meetings.recorder.status().id || screen.recorder.status().recording;

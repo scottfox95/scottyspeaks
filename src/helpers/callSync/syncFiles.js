@@ -11,7 +11,9 @@ const DEFAULT_CONFIG = {
   on: false,
   // null until the person says whose Mac this is; treated as a work Mac.
   workMac: null,
-  workName: "",
+  // Dates sharingRule.js compares calls with. Null: doesn't apply.
+  askedUntil: null, // a work Mac kept every call it had no answer about until then
+  workUntil: null, // this was a work Mac until then
   hubAddress: "",
   port: DEFAULT_PORT,
   // Hub only: the folder Echad picks files up from. Empty: nothing can be given.
@@ -39,11 +41,17 @@ class SyncFiles {
     this.root = fs.realpathSync(root);
     for (const name of ["incoming", "outgoing"])
       fs.mkdirSync(path.join(this.root, name), { recursive: true, mode: 0o700 });
+    const known = fs.existsSync(this.path("config.json"));
+    const saved = readJson(this.path("config.json"), () => ({}));
     this.config = {
       ...DEFAULT_CONFIG,
       deviceName: os.hostname().replace(/\.local$/i, "").slice(0, 60) || "Mac",
-      ...readJson(this.path("config.json"), () => ({})),
+      ...saved,
     };
+    // Settings from before the "work or mine?" question was removed, or that
+    // can't be read: what was never answered stays here.
+    if (known && saved.askedUntil === undefined && saved.workMac !== false)
+      this.setConfig({ askedUntil: new Date().toISOString() });
     // calls:   id -> what was last sent or fetched, to merge against
     // policy:  this Mac's links and the other devices, as last told by the hub
     // deleted: id -> when it was deleted here, so it is never fetched again

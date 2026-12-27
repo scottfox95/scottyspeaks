@@ -55,8 +55,8 @@ const LAPTOP = [
       line(8, "microphone", "Please go ahead. I'll pick it up on Friday after five."),
     ]),
   },
-  { ago: 5 * HOUR, title: "Northwind weekly", notes: "A work call.", sharing: "work" },
-  { ago: 28 * HOUR, title: "Dentist, new time", notes: "Moved to the 14th.", sharing: "mine" },
+  { ago: 5 * HOUR, title: "Northwind weekly", notes: "A work call.", sharing: "keep" },
+  { ago: 28 * HOUR, title: "Dentist, new time", notes: "Moved to the 14th." },
 ];
 
 const [folder, port = "5198"] = process.argv.slice(2);
@@ -111,7 +111,6 @@ await laptop.join({
   address: studio.listeningOn,
   code,
   workMac: true,
-  workName: "Northwind",
 });
 await Promise.all([studio.start(), laptop.start()]);
 

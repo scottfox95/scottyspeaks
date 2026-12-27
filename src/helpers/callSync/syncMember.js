@@ -22,6 +22,7 @@ const {
 } = require("./callDocument");
 const { cleanManifest, sha256File, entryKey } = require("./audioCopies");
 const { linked } = require("./links");
+const { isWorkMac, kept } = require("./sharingRule");
 const { toGift, textPrint } = require("./echadFile");
 const { isTailnetAddress, tailnetAddress } = require("./tailnet");
 
@@ -144,8 +145,8 @@ class SyncMember {
       if (error.status !== 404) throw error;
     }
   }
-  pair(address, code, name) {
-    return this.json("POST", "pair", { address, token: null, value: { code, name } });
+  pair(address, code, name, work) {
+    return this.json("POST", "pair", { address, token: null, value: { code, name, work } });
   }
 
   // ---- one pass ----------------------------------------------------------
@@ -192,7 +193,9 @@ class SyncMember {
   }
   async round() {
     this.checkpoint();
-    const changes = await this.json("GET", "changes");
+    // The hub says so before anyone turns on a link from a work Mac.
+    const work = isWorkMac(this.files.config) ? 1 : 0;
+    const changes = await this.json("GET", `changes?work=${work}`);
     this.learn(changes);
     await this.withdraw();
     let again = false;
@@ -235,10 +238,7 @@ class SyncMember {
   // Whether this Mac takes updates for a call. Calls deleted here, or marked
   // to stay on this Mac, are left exactly as they are.
   refuses(id) {
-    return (
-      !!this.files.state.deleted[id] ||
-      (this.calls.has(id) && ["keep", "work"].includes(this.calls.summary(id)?.sharing))
-    );
+    return !!this.files.state.deleted[id] || kept(this.calls.summary(id) || {});
   }
   takes(id) {
     if (this.refuses(id)) return false;
@@ -264,7 +264,8 @@ class SyncMember {
       from: this.files.config.deviceName,
       at: new Date(this.now()).toISOString(),
     }).document;
-    if (arrived.length || !equal(fingerprint(merged), fingerprint(local)))
+    const changed = !equal(fingerprint(merged), fingerprint(local));
+    if (arrived.length || changed || merged.fromWork !== local.fromWork)
       this.calls.write(merged, arrived);
   }
   async pull(id, version) {
@@ -404,7 +405,7 @@ class SyncMember {
     if (!this.calls.summary(id).received) return this.calls.destinations(id).to.length > 0;
     const { policy, calls } = this.files.state;
     const origin = calls[id]?.origin;
-    return !!origin && linked(policy.links, policy.me, origin);
+    return !!origin && linked(this.calls.links(), policy.me, origin);
   }
   // Asked again before every request that carries content.
   mustSend(id) {

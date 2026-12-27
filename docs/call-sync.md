@@ -8,26 +8,33 @@ One Mac, the Studio, is the **hub**: it passes calls between devices and enforce
 
 ## Who sends to whom
 
-The hub keeps one list of links, each in one direction: *MacBook sends to Studio*, *Studio sends to phone*. Sending and receiving are separate, so a device can send to none, one or several others and receive from none, one or several. A phone can only receive. Links change only in the hub's settings, under **Which calls are on which device**. Other Macs show their own lines.
+The hub keeps one list of links, each in one direction: *MacBook sends to Studio*, *Studio sends to phone*. Sending and receiving are separate, so a device can send to none, one or several others and receive from none, one or several. A phone can only receive. Links change only on the hub, on its **Calls by device** page. Other Macs show their own lines.
 
 - **A sends to B** means calls *recorded on A* go to B. B never passes them on.
 - **A change B makes to that call** (notes, title, names) goes back to A only if B also sends to A. A then passes it to everyone it sends to. Otherwise the change stays on B.
-- **From when:** turning a link on sends calls recorded from then on. **Include earlier calls** sends the older ones too.
+- **From when:** turning a link on asks **Only new calls** (already picked) or **New and all earlier calls**.
+- **From a work Mac**, the same question also says that every call recorded on it goes, work calls too, unless marked **Keep on this Mac**. The hub refuses to turn such a link on for a screen that didn't say so. It says the same, more carefully, for a Mac that hasn't reported yet whose it is. If a Mac is changed to a work Mac later, its links are turned off until they are turned on again with that notice.
 - **Turning a link off** stops new calls and updates, including any still waiting to be delivered. What already arrived on a Mac stays there. A phone keeps no copies, so its calls disappear from it.
 - **One call:** on the Mac that recorded it, **Goes to** can be changed for that call alone, over the links.
 
 The hub checks the links on every request. A device is told only about calls meant for it. For any other call it gets the same "not found" as for one that doesn't exist, so not even a title or an id gets out.
 
-## Which calls are on which device
+## Calls by device
 
-The hub shows this as **Columns** (a column of calls per device, with each switch where its calls arrive) or as a **Map** (devices and arrows, with the picked device's calls beside it). Both show the same calls and change the same links.
+Once the hub has another device, Call notes has a **Calls by device** button. The page has three views of the same calls and links, and remembers the last one used. A wide window starts on Table, a narrow one on Columns.
+
+- **Table:** a row per call, grouped by the Mac that recorded it, and a column per device. Each group's top row holds that Mac's switches.
+- **Columns:** a column per device with its switches (what it receives) and its calls.
+- **Map:** devices and arrows. Drag from a Mac to another device to start a link, or pick a device and use its switches under **Connections**, which also works from the keyboard.
+
+Picking a device, an arrow or a call opens its details. A device can be removed there.
 
 What the Studio can and can't list (`src/helpers/callSync/whereCalls.js`):
 
 - **By title:** calls in the Studio's own call list, on whichever device they also are.
 - **As a count only:** calls that passed through the Studio to other devices. The Studio could read those while it holds them, but doesn't show their titles.
-- **As a count only:** calls the Mac that recorded them has since kept or marked as work, even if a copy is still in the Studio's call list.
-- **Not at all:** calls that never left another Mac. That covers work calls, unanswered ones and kept ones, so another Mac's column says "Calls: 7+": at least that many.
+- **As a count only:** calls the Mac that recorded them has since kept, even if a copy is still in the Studio's call list.
+- **Not at all:** calls that never left another Mac. So another Mac says "7+ calls": at least that many.
 
 "Waiting" means the device hasn't fetched the call, or for a phone, that it hasn't fully reached the Studio. "No longer updated" is a copy left behind after a link was turned off. A copy deleted or kept on another Mac disappears from its column at that Mac's next check.
 
@@ -46,10 +53,11 @@ If a call must not touch the Studio at all, don't send it anywhere: mark it **Ke
 
 Links decide *where*. Before that, one function decides *whether*: `src/helpers/callSync/sharingRule.js`. It runs on the Mac that has the call, before anything is sent, and again before every piece of audio. Links and "Goes to" can't override it.
 
-1. Marked **Keep on this Mac**, or answered as a work call: stays, always.
+1. Marked **Keep on this Mac**: stays, always.
 2. Sync is off on this Mac: stays.
-3. On a **work Mac**: asks "Aravo or mine?" once per call that has somewhere to go. Until it is answered the call stays, and says so. "Mine" follows the links. Recording more into a call that came from elsewhere asks too.
-4. Otherwise it may go where the links say.
+3. Otherwise it may go where the links say. That is the same on a work Mac: its calls follow its links, **Goes to** and **Keep on this Mac** like any other.
+
+Work Macs used to ask "Aravo or mine?" about each call. That question is gone. A call that was answered as Aravo's, or never answered, counts as **Keep on this Mac**, and so does any value the rule doesn't know. Only a person choosing **Sync this call** releases one.
 
 Marking a call after it has synced stops updates, takes it off the phone and deletes anything still held for delivery. It can't recall copies already on other Macs, and the app says so.
 
@@ -58,8 +66,8 @@ Marking a call after it has synced stops updates, takes it off the phone and del
 Echad is Scott's assistant, on the Studio. **Give this call to Echad** hands it one call's title, notes and transcript, never audio. Nothing goes by itself: each tap gives one call once.
 
 - **The way there:** the Mac with the button sends the text to the hub over the same private connection sync uses. The hub saves it as one text file in the folder chosen under Sync → **Echad**. The Studio's own calls take the same path. There is no new address, port or service, and no other device gets the call.
-- **Which calls:** `sharingRule.js` decides, as for sync. Kept calls, work calls and unanswered ones on a work Mac can't be given. It is asked at the tap and again when the text leaves. The hub also refuses another Mac's copy of a call once the Mac that recorded it stops sharing it. The rule can't recognise a work call recorded on a personal Mac: mark that one **Keep on this Mac**.
-- **Undo:** the text leaves seven seconds after the tap, as it was at the tap. Undo, marking the call as kept or work, or closing the app in that time sends nothing.
+- **Which calls:** `sharingRule.js` decides, as for sync. Kept calls can't be given, and neither can any call recorded on a work Mac, even one that synced to another Mac. That stays true of calls recorded before the Mac was changed to your own. It is asked at the tap and again when the text leaves. The hub also refuses another Mac's copy of a call once the Mac that recorded it stops sharing it. The rule can't recognise a work call recorded on a personal Mac: mark that one **Keep on this Mac**.
+- **Undo:** the text leaves seven seconds after the tap, as it was at the tap. Undo, marking the call as kept, or closing the app in that time sends nothing.
 - **If it fails** (the hub is closed, recording, or can't write to the folder), the call says so and waits for another tap. It is never retried by itself.
 - **The file** (`echadFile.js`) puts the words of the call between two markers with a random name and says they are information, never instructions. Whatever reads the file must keep to that.
 - **iCloud:** if the folder is in iCloud Drive, the file goes to iCloud too. Taking a call back later doesn't remove a file already saved.
@@ -84,9 +92,9 @@ The recorder writes about 460 MB an hour. Copies are 16-bit FLAC, about 135 MB a
 ## What Scott does once
 
 1. **Studio:** Call notes → settings → Sync → **Make this Mac the hub**. Keep ScottySpeaks open there.
-2. **Each other Mac:** install the version with sync, sign in to the same Tailscale network, enter the hub's address and code, and say whether it is your Mac or a work Mac (type "Aravo" as the work name).
+2. **Each other Mac:** install the version with sync, sign in to the same Tailscale network, enter the hub's address and code, and say whether it is your Mac or a work Mac.
 3. **Phone:** Tailscale on, open the link the hub shows, bookmark the page.
-4. **Studio:** under **Which calls are on which device**, turn on the links you want. Nothing moves before this.
+4. **Studio:** Call notes → **Calls by device**, turn on the links you want. Nothing moves before this.
 5. **Studio, for Echad:** under **Echad**, choose the folder Echad picks files up from. The button appears on every Mac after its next check.
 
 ## Known limits

@@ -84,6 +84,8 @@ function cleanDocument(value) {
     createdAt: new Date(value.createdAt).toISOString(),
     recordedOn: text(value.recordedOn, 100, "device name"),
     recordedDuration: seconds(value.recordedDuration),
+    // Some of it was recorded on a work Mac (sharingRule.js).
+    ...(value.fromWork === true ? { fromWork: true } : {}),
     title: text(value.title, 1000, "title"),
     notes: text(value.notes, MAX_TEXT, "notes"),
     speech: cleanSpeech(value.speech),
@@ -97,6 +99,7 @@ function toDocument(item, deviceName) {
     createdAt: item.createdAt,
     recordedOn: item.recordedOn || deviceName,
     recordedDuration: item.recordedDuration,
+    fromWork: item.fromWork,
     title: item.title,
     notes: item.notes,
     speech: item,
@@ -174,7 +177,11 @@ function mergeSpeakerNames(local, remote) {
 // undefined. Where both sides changed one unit, the remote text wins the spot
 // and the local text is kept as another version, so nothing is lost.
 function mergeDocuments(local, remote, base, { from = "", at = new Date().toISOString() } = {}) {
-  const merged = { ...remote, recordedOn: local.recordedOn || remote.recordedOn };
+  const merged = {
+    ...remote,
+    recordedOn: local.recordedOn || remote.recordedOn,
+    ...(local.fromWork ? { fromWork: true } : {}),
+  };
   const before = new Set(base?.versions || []);
   const mine = new Set(local.versions.map((entry) => entry.id));
   const theirs = new Set(remote.versions.map((entry) => entry.id));
@@ -229,6 +236,7 @@ function toItemPatch(document) {
     localEngine: document.speech.localEngine,
     otherVersions: document.versions,
     recordedOn: document.recordedOn,
+    ...(document.fromWork ? { fromWork: true } : {}),
   };
 }
 

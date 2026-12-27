@@ -9,8 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **Call sync** (off until turned on, per Mac): calls recorded on one Mac appear on the devices you choose with audio, transcript, notes and title, over Tailscale only, with one Mac as the hub. The hub shows which calls are on which device, as columns or a map, and sets each direction separately; a single call can go elsewhere, and a call that only passes through the hub is held encrypted and deleted once delivered. The hub also serves a private page for finding, reading and playing calls on a phone. A work Mac asks whose each call is and sends nothing until it is answered. Design: `docs/call-sync.md`.
-- **Give this call to Echad** (off until a folder is chosen on the hub): one tap saves one call's notes and transcript, no audio, as a text file in the folder Echad picks up from. It works from any paired Mac, with seven seconds to undo. Kept calls, work calls and unanswered calls on a work Mac can't be given.
+- **Call sync** (off until turned on, per Mac): calls recorded on one Mac appear on the devices you choose with audio, transcript, notes and title, over Tailscale only, with one Mac as the hub. The hub's **Calls by device** page shows which calls are on which device, as a table, columns or a map, and sets each direction separately (on the map, by dragging); a single call can go elsewhere, and a call that only passes through the hub is held encrypted and deleted once delivered. The hub also serves a private page for finding, reading and playing calls on a phone. Turning on sending from a work Mac says first that work calls go too; “Keep on this Mac” holds back any call. Design: `docs/call-sync.md`.
+- **Give this call to Echad** (off until a folder is chosen on the hub): one tap saves one call's notes and transcript, no audio, as a text file in the folder Echad picks up from. It works from any paired Mac, with seven seconds to undo. Kept calls and calls recorded on a work Mac can't be given.
 
 ## [SS2 0.3.15] - 2026-11-10
 

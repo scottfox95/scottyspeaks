@@ -111,8 +111,26 @@ let config = {
   captureAvailable: true,
 };
 let retention = { retentionDays: 7 };
+// A call from "Calls by device", made when it is first opened.
+const openSample = (id) => {
+  const { devices = [], links = [] } = sync.hub || {};
+  const from = devices.find((device) => device.kind === "mac" && id.startsWith(`${device.id}-`));
+  const sample = from && samplesFrom(from.id).find((call) => call.id === id);
+  if (!sample) return null;
+  const mine = from.id === "hub";
+  const item = Object.assign(makeCall(id, sample.title, 0, "", true), {
+    createdAt: sample.createdAt,
+    ...(mine ? {} : { received: true, recordedOn: from.name }),
+    ...(sample.keep ? { sharing: "keep" } : {}),
+  });
+  calls.push(item);
+  sync.calls[id] = mine ? (sample.keep ? "keep" : "synced") : "received";
+  if (mine)
+    sync.goesTo[id] = links.filter((link) => link.from === "hub").map((link) => link.to);
+  return item;
+};
 const findCall = (id) => {
-  const item = calls.find((call) => call.id === id);
+  const item = calls.find((call) => call.id === id) || openSample(id);
   if (!item) throw new Error("Sample call no longer exists.");
   return item;
 };
@@ -186,13 +204,17 @@ const agentState = {
   configuration: { json: "{}", codex: "", claude: "" },
 };
 // ?sync=off (default), hub or work shows the call sync screens in that state.
+// &theme=dark or light; otherwise as the device is set.
 const previewQuery = new URLSearchParams(location.search);
+const previewDark = previewQuery.get("theme")
+  ? previewQuery.get("theme") === "dark"
+  : matchMedia("(prefers-color-scheme: dark)").matches;
+document.documentElement.classList.toggle("dark", previewDark);
 const syncListeners = new Set();
 const sync = {
   mode: "off",
   on: false,
   workMac: null,
-  workName: "",
   deviceName: "Sample Mac",
   calls: {},
   goesTo: {},
@@ -206,7 +228,7 @@ const sampleHub = () => ({
   workMac: false,
   devices: [
     { id: "a", kind: "mac", name: "Sample MacBook" },
-    { id: "c", kind: "mac", name: "Northwind laptop" },
+    { id: "c", kind: "mac", name: "Work laptop" },
     { id: "b", kind: "phone", name: "iPhone" },
   ],
   hub: {
@@ -219,24 +241,25 @@ const sampleHub = () => ({
       { from: "hub", to: "b" },
       { from: "a", to: "hub" },
       { from: "a", to: "b" },
-      { from: "c", to: "a" },
     ].map((link) => ({ earlier: false, sample: true, ...link })),
     heldBytes: 212e6,
     devices: [
-      { id: "hub", kind: "mac", name: "Studio", lastSeenAt: null, waiting: 0 },
+      { id: "hub", kind: "mac", name: "Studio", lastSeenAt: null, waiting: 0, work: false },
       {
         id: "a",
         kind: "mac",
         name: "Sample MacBook",
         lastSeenAt: new Date(now - 26e6).toISOString(),
         waiting: 3,
+        work: false,
       },
       {
         id: "c",
         kind: "mac",
-        name: "Northwind laptop",
+        name: "Work laptop",
         lastSeenAt: new Date(now).toISOString(),
         waiting: 0,
+        work: true,
       },
       {
         id: "b",
@@ -244,18 +267,25 @@ const sampleHub = () => ({
         name: "iPhone",
         lastSeenAt: new Date(now - 9e7).toISOString(),
         waiting: 0,
+        work: false,
       },
-      ...(previewQuery.get("devices") === "6"
-        ? [
-            { id: "d", kind: "mac", name: "Kitchen Mac mini" },
-            { id: "e", kind: "phone", name: "An older phone with a long name" },
-          ].map((device) => ({ ...device, lastSeenAt: new Date(now).toISOString(), waiting: 0 }))
-        : []),
-    ],
+      ...[
+        { id: "d", kind: "mac", name: "Kitchen Mac mini" },
+        { id: "e", kind: "phone", name: "An older phone with a long name" },
+        // Paired before it could say whether it is a work Mac.
+        { id: "f", kind: "mac", name: "Family iMac", work: null },
+      ].map((device) => ({
+        work: false,
+        lastSeenAt: new Date(now).toISOString(),
+        waiting: 0,
+        ...device,
+      })),
+    ].slice(0, Number(previewQuery.get("devices")) || 4),
   },
 });
 // Which sample calls are where. Like the real hub, it names a call only when
-// the call is in its own library. &calls=60 gives every Mac that many.
+// the call is in its own library. &calls=200 gives every Mac that many, and
+// &devices=2 to 7 that many devices.
 const sampleTitles = [
   "Quote from the tile shop",
   "Podcast planning with Robin",
@@ -266,14 +296,18 @@ const sampleTitles = [
   "Garden plans, and what to do about the fence before the spring",
 ];
 const samplesFrom = (id) =>
-  Array.from({ length: Number(previewQuery.get("calls")) || 3 }, (_, index) => ({
+  Array.from({ length: Number(previewQuery.get("calls") ?? 7) }, (_, index) => ({
     id: `${id}-${index}`,
     from: id,
-    title: sampleTitles[(index + { hub: 0, a: 3, c: 5, d: 1 }[id]) % sampleTitles.length],
+    title: sampleTitles[(index + { hub: 0, a: 3, c: 5, d: 1, f: 2 }[id]) % sampleTitles.length],
     createdAt: new Date(now - (index * 26 + id.charCodeAt(0) % 9) * 36e5).toISOString(),
     keep: id === "hub" && index === 2,
     late: id === "hub" && index === 0,
-  }));
+  })).map((call) => {
+    // What was chosen in the opened call.
+    const opened = calls.find((item) => item.id === call.id);
+    return opened ? { ...call, keep: opened.sharing === "keep", sendTo: opened.sendTo } : call;
+  });
 const sampleWhere = () => {
   if (!sync.hub || !sync.on) return null;
   const { devices, links } = sync.hub;
@@ -289,7 +323,9 @@ const sampleWhere = () => {
         for (const call of samplesFrom(from.id)) {
           let mark = call.keep ? "keep" : null;
           if (from !== device) {
-            const link = has(links, from.id, device.id);
+            const link = call.sendTo
+              ? call.sendTo.includes(device.id) && { earlier: true }
+              : has(links, from.id, device.id);
             const sent = !call.keep && link && (link.earlier || link.sample);
             const copy = had(call, device.id) && !(call.late && device.id === "a");
             if (!sent && (!copy || device.kind === "phone")) continue;
@@ -299,7 +335,7 @@ const sampleWhere = () => {
             result.calls[call.id] = { title: call.title, createdAt: call.createdAt };
             // One edit still on its way, and one call sent by its own choice.
             if (call.id === "hub-1" && device.id === "a" && !mark) mark = "changes";
-            const chosen = call.id === "a-2" && device.id === "b";
+            const chosen = !!call.sendTo || (call.id === "a-2" && device.id === "b");
             group.calls.push({ id: call.id, mark, chosen });
           } else if (mark === "waiting") group.unlistedWaiting++;
           else group.unlisted++;
@@ -309,11 +345,10 @@ const sampleWhere = () => {
       .filter((group) => group.calls.length + group.unlisted + group.unlistedWaiting);
   return result;
 };
-const sampleMember = (workMac, workName) => ({
+const sampleMember = (workMac) => ({
   mode: "member",
   on: true,
   workMac,
-  workName,
   devices: [
     { id: "hub", kind: "mac", name: "Studio" },
     { id: "a", kind: "mac", name: "Sample MacBook" },
@@ -361,10 +396,10 @@ if (syncScenario === "hub") {
     ],
   });
 } else if (syncScenario === "work") {
-  Object.assign(sync, sampleMember(true, "Northwind"), {
+  Object.assign(sync, sampleMember(true), {
     calls: {
-      "preview-planning": "ask",
-      "preview-project": "work",
+      "preview-planning": "waiting",
+      "preview-project": "keep",
       "preview-ideas": "older",
     },
     goesTo: { "preview-planning": ["hub", "b"] },
@@ -374,7 +409,7 @@ const sampleCallSync = {
   status: () => ok(sync),
   whereCalls: () => ok(sampleWhere()),
   becomeHub: () => syncChanged(sampleHub()),
-  join: ({ workMac, workName }) => syncChanged(sampleMember(workMac, workName)),
+  join: ({ workMac }) => syncChanged(sampleMember(workMac)),
   setOn: ({ on }) => syncChanged({ on }),
   leave: () => syncChanged({ mode: "off", on: false, hub: null, member: null, calls: {} }),
   setWorkMac: (patch) => syncChanged(patch),
@@ -393,8 +428,9 @@ const sampleCallSync = {
     return syncChanged({ hub: { ...sync.hub, links } });
   },
   setDestinations: ({ id, to }) => {
-    const goesTo = { ...sync.goesTo, [id]: to || ["b"] };
-    const state = sync.calls[id] === "ask" ? "ask" : goesTo[id].length ? "waiting" : "nowhere";
+    const linked = sync.hub?.links.filter((link) => link.from === "hub").map((link) => link.to);
+    const goesTo = { ...sync.goesTo, [id]: to || linked || ["b"] };
+    const state = goesTo[id].length ? "waiting" : "nowhere";
     syncChanged({ goesTo, calls: { ...sync.calls, [id]: state } });
     return ok(updateCall(id, { sendTo: to }));
   },
@@ -653,7 +689,11 @@ function Preview() {
     }
   };
   return (
-    <div className="flex h-dvh min-h-0 flex-col bg-background text-foreground">
+    // Tailwind skips this ignored folder, so a class only used here has no effect.
+    <div
+      className="flex min-h-0 flex-col bg-background text-foreground"
+      style={{ height: "100dvh" }}
+    >
       <div
         className="shrink-0 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2 text-center text-xs text-foreground"
         role="status"

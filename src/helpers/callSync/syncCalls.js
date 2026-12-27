@@ -1,7 +1,7 @@
 // This Mac's call library as sync sees it.
 const fs = require("fs");
 const path = require("path");
-const { sharingDecision } = require("./sharingRule");
+const { sharingDecision, echadDecision, recordedAtWork, isWorkMac } = require("./sharingRule");
 const { toDocument, fingerprint, isBlank, hasSpeech, toItemPatch } = require("./callDocument");
 const { entryKey } = require("./audioCopies");
 const { audience } = require("./links");
@@ -44,6 +44,7 @@ class SyncCalls {
         sharing: item.sharing,
         sendTo: item.sendTo,
         received: item.received === true,
+        fromWork: item.fromWork === true,
         audio,
         keys: audio.map(entryKey).sort(),
         blank: isBlank(document) && !audio.length,
@@ -64,10 +65,19 @@ class SyncCalls {
   // Why this call can't be given to Echad right now, or null. The first reason
   // is always sharingRule's.
   whyNotEchad(id) {
-    const { send, reason } = this.decision(id);
+    const call = this.summary(id);
+    if (!call) return "unreadable";
+    const { send, reason } = echadDecision(call, this.files.config);
     if (!send) return reason;
     if (this.busy(id)) return "busy";
-    return this.summary(id).hasText ? null : "empty";
+    return call.hasText ? null : "empty";
+  }
+  // This Mac's links, as last told by the hub. Out of a work Mac, only those
+  // turned on by someone who was told that every call goes.
+  links() {
+    const { policy } = this.files.state;
+    const told = (link) => !isWorkMac(this.files.config) || link.from !== policy.me || link.work;
+    return (policy?.links || []).filter(told);
   }
   // Where the links (or a choice for this one call) send a call recorded here,
   // as last told by the hub: { to: [device ids], reason }.
@@ -77,7 +87,7 @@ class SyncCalls {
     if (!call || !policy) return { to: [], reason: "nowhere" };
     return audience(
       { from: policy.me, createdAt: call.createdAt, sendTo: call.sendTo },
-      policy.links,
+      this.links(),
       policy.devices
     );
   }
@@ -87,7 +97,9 @@ class SyncCalls {
     return this.isBusy(id) || ACTIVE.includes(call?.status);
   }
   document(id) {
-    return toDocument(this.store.get(id), this.files.config.deviceName);
+    const { config } = this.files;
+    const fromWork = recordedAtWork(this.summary(id) || {}, config);
+    return toDocument({ ...this.store.get(id), fromWork }, config.deviceName);
   }
   // Writes a merged document plus newly arrived audio (already checksummed).
   // Synchronous on purpose: no edit, delete or recording can interleave.

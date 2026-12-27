@@ -472,36 +472,33 @@ test("Keep on this Mac is respected everywhere, before and after a call was sent
   assert.equal(hub.store.get(late.id).notes, "");
 });
 
-test("a work Mac sends nothing until each call is answered, then only 'mine'", async (t) => {
+test("calls on a work Mac follow links, a choice for one call, and Keep on this Mac", async (t) => {
   const hub = await makeHub(t);
   const laptop = makeMac(t, "Work laptop");
-  await join(laptop, hub, { workMac: true, workName: "Aravo" });
-  const theirs = laptop.addCall({ title: "Work call" });
-  const mine = laptop.addCall({ title: "Personal call" });
-  const unanswered = laptop.addCall({ title: "Not answered" });
-  // No link and no choice of devices gets a call past the question.
-  link(hub, laptop, hub, { earlier: true });
-  laptop.service.setDestinations(unanswered.id, ["hub"]);
+  await join(laptop, hub, { links: "none", workMac: true });
+  assert.equal(hub.service.status().hub.devices.at(-1).work, true);
+  const own = laptop.addCall({ title: "Kept", sharing: "keep" });
+  const first = laptop.addCall({ title: "First" });
+  const chosen = laptop.addCall({ title: "Chosen" });
+  // Every link starts off.
   await settle(laptop, hub);
   assert.deepEqual(hub.store.index.ids, []);
-  assert.deepEqual(hub.service.files.state.relay, {});
-  assert.deepEqual(held(hub), []);
-  assert.equal(laptop.service.status().calls[unanswered.id], "ask");
-  // Asked once each, not on every pass.
-  assert.deepEqual([...laptop.questions].sort(), [theirs.id, mine.id, unanswered.id].sort());
-  laptop.service.setSharing(theirs.id, "work");
-  laptop.service.setDestinations(theirs.id, ["hub"]);
-  laptop.service.setSharing(mine.id, "mine");
+  assert.equal(laptop.service.status().calls[first.id], "nowhere");
+  laptop.service.setDestinations(chosen.id, ["hub"]);
   await settle(laptop, hub);
-  assert.deepEqual(hub.store.index.ids, [mine.id]);
-  assert.equal(laptop.service.status().calls[theirs.id], "work");
-  // Full member: calls from elsewhere arrive, and edits to them go back.
+  assert.deepEqual(hub.store.index.ids, [chosen.id]);
+  link(hub, laptop, hub);
+  link(hub, hub, laptop);
+  await settle(laptop, hub);
+  assert.ok(has(hub, first) && !has(hub, own));
+  // Calls from elsewhere arrive, and edits to them go back.
   const shared = hub.addCall({ title: "Studio call" });
   await settle(hub, laptop);
   laptop.store.update(shared.id, { notes: "Added at work" });
   await settle(laptop, hub);
   assert.equal(hub.store.get(shared.id).notes, "Added at work");
-  // Recording more into that call on the work Mac asks again.
+  assert.equal(hub.store.get(shared.id).fromWork, undefined);
+  // What is recorded into it there goes back too, and is known to be from work.
   const extra = laptop.addCall({ sharing: "keep" }, [1]);
   const [take] = laptop.store.get(extra.id).audio;
   fs.cpSync(
@@ -511,30 +508,126 @@ test("a work Mac sends nothing until each call is answered, then only 'mine'", a
   );
   laptop.store.update(shared.id, { audio: [...laptop.store.get(shared.id).audio, take] });
   await settle(laptop, hub);
-  assert.equal(laptop.service.status().calls[shared.id], "ask");
-  // Relabelling the Mac must not release anything unanswered.
-  laptop.service.setWorkMac({ workMac: false });
-  await settle(laptop, hub);
-  assert.equal(has(hub, unanswered), false);
-  assert.equal(hub.store.get(shared.id).audio.length, 2);
-  assert.equal(laptop.service.status().calls[unanswered.id], "ask");
-  // Nor does pairing it again as a personal Mac.
-  laptop.service.setWorkMac({ workMac: true });
-  await laptop.service.leave();
-  await join(laptop, hub, { workMac: false });
-  link(hub, laptop, hub, { earlier: true });
-  await settle(laptop, hub);
-  assert.ok(!has(hub, unanswered) && !has(hub, theirs));
+  assert.equal(hub.store.get(shared.id).audio.length, 3);
+  assert.equal(hub.store.get(shared.id).fromWork, true);
+  assert.ok(!has(hub, own));
 });
 
-test("a work Mac without a link isn't asked anything", async (t) => {
+test("a link from a work Mac counts only once someone was told that every call goes", async (t) => {
+  const hub = await makeHub(t);
+  const laptop = makeMac(t, "MacBook");
+  await join(laptop, hub, { links: "none" });
+  link(hub, laptop, hub, { told: false });
+  const before = laptop.addCall({ title: "On my own Mac" });
+  await settle(laptop, hub);
+  assert.ok(has(hub, before));
+  // Marked as a work Mac: the link it had stops, on both sides.
+  laptop.service.setWorkMac({ workMac: true });
+  assert.deepEqual(laptop.service.calls.links(), []);
+  await settle(laptop, hub);
+  assert.deepEqual(hub.service.files.links, []);
+  const after = laptop.addCall({ title: "On a work Mac" });
+  await settle(laptop, hub);
+  assert.ok(!has(hub, after));
+  assert.throws(() => link(hub, laptop, hub, { told: false }), /workLink/);
+  // A hub that doesn't know the difference can't make it send either.
+  hub.service.files.links.push({ from: laptop.id, to: "hub", since: "2026-01-01", earlier: true });
+  laptop.service.files.state.policy.links = [...hub.service.files.links];
+  assert.equal(laptop.service.status().calls[after.id], "nowhere");
+  link(hub, laptop, hub);
+  await settle(laptop, hub);
+  assert.ok(has(hub, after));
+});
+
+test("a kept call and one answered as work's never leave, by any path", async (t) => {
+  const undo = { service: { undoMs: 5 } };
+  const hub = await makeHub(t, "Studio", undo);
+  const laptop = makeMac(t, "Work laptop", undo);
+  const other = makeMac(t, "MacBook");
+  await join(laptop, hub, { links: "none", workMac: true });
+  await join(other, hub, { links: "none" });
+  const phone = await addPhone(hub);
+  const folder = path.join(hub.root, "echad");
+  fs.mkdirSync(folder);
+  hub.service.setEchadFolder(folder);
+  const secrets = ["keep", "work", "ask"].map((sharing) =>
+    laptop.addCall({ title: `Secret ${sharing}`, notes: "Private words", sharing }, [1])
+  );
+  const open = laptop.addCall({ title: "Open" }, [1]);
+  const nothingLeft = (label) => {
+    for (const call of secrets) {
+      assert.ok(!has(hub, call) && !has(other, call), label);
+      assert.equal(hub.service.files.state.relay?.[call.id], undefined, label);
+      assert.equal(laptop.service.status().calls[call.id], "keep", label);
+    }
+    for (const file of held(hub))
+      for (const call of secrets) assert.ok(!file.includes(call.id), label);
+    assert.deepEqual(fs.readdirSync(folder), [], label);
+  };
+  const everyLink = () => {
+    for (const to of [hub, other, phone]) link(hub, laptop, to, { earlier: true });
+  };
+  everyLink();
+  await settle(laptop, hub, other);
+  assert.ok(has(hub, open) && has(other, open));
+  assert.deepEqual(await phone.titles(), ["Open"]);
+  nothingLeft("links to every device, earlier calls too");
+
+  for (const call of secrets) {
+    laptop.service.setDestinations(call.id, ["hub", other.id, phone.id]);
+    laptop.store.update(call.id, { notes: "Edited" });
+    assert.throws(() => laptop.service.giveToEchad(call.id), /echadRefused/);
+    await assert.rejects(laptop.service.member.give(call.id, laptop.service.member.gift(call.id)));
+    await assert.rejects(async () => laptop.service.member.mustSend(call.id));
+  }
+  await settle(laptop, hub, other);
+  nothingLeft("chosen for one call, edited, or given to Echad");
+
+  await laptop.restart();
+  await settle(laptop, hub, other);
+  nothingLeft("a restart");
+
+  laptop.service.setWorkMac({ workMac: false });
+  await settle(laptop, hub, other);
+  nothingLeft("relabelled as a personal Mac");
+
+  await laptop.service.leave();
+  hub.service.removeDevice(laptop.id);
+  await join(laptop, hub, { links: "none", workMac: false });
+  everyLink();
+  await settle(laptop, hub, other);
+  nothingLeft("paired again");
+  assert.deepEqual(await phone.titles(), ["Open"]);
+});
+
+test("updating a work Mac releases nothing it was still asking about", async (t) => {
   const hub = await makeHub(t);
   const laptop = makeMac(t, "Work laptop");
   await join(laptop, hub, { links: "none", workMac: true });
-  const call = laptop.addCall();
-  await settle(laptop);
-  assert.deepEqual(laptop.questions, []);
-  assert.equal(laptop.service.status().calls[call.id], "nowhere");
+  const unanswered = laptop.addCall({ title: "Not answered" }, [1]);
+  // Settings as the version with the question saved them.
+  await laptop.service.stop();
+  const file = laptop.service.files.path("config.json");
+  const { askedUntil: _a, workUntil: _w, ...old } = JSON.parse(fs.readFileSync(file, "utf8"));
+  fs.writeFileSync(file, JSON.stringify({ ...old, workName: "Northwind" }));
+  await laptop.restart();
+  link(hub, laptop, hub, { earlier: true });
+  laptop.service.setDestinations(unanswered.id, ["hub"]);
+  const later = laptop.addCall({ title: "After the update" }, [1]);
+  for (const relabel of [true, false]) {
+    laptop.service.setWorkMac({ workMac: relabel });
+    await settle(laptop, hub);
+    assert.equal(laptop.service.status().calls[unanswered.id], "keep");
+    assert.ok(!has(hub, unanswered));
+  }
+  assert.ok(has(hub, later));
+  await laptop.restart();
+  await settle(laptop, hub);
+  assert.ok(!has(hub, unanswered));
+  // Sharing it is still one tap.
+  laptop.service.setSharing(unanswered.id, "mine");
+  await settle(laptop, hub);
+  assert.ok(has(hub, unanswered));
 });
 
 test("marking a call midway stops the copy and the hub drops what it had", async (t) => {

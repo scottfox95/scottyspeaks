@@ -1,14 +1,12 @@
 import type { Meeting, MeetingResult } from "./meeting";
 
-export type CallSharing = "mine" | "work" | "keep";
+export type CallSharing = "mine" | "keep";
 /** Where a call stands: moving, or why it is staying on this Mac. */
 export type CallSyncState =
   | "synced"
   | "waiting"
   | "problem"
   | "keep"
-  | "work"
-  | "ask"
   /** From another device, and changes made here don't go back. */
   | "received"
   /** No link points anywhere from this Mac, or none was chosen for the call. */
@@ -29,7 +27,7 @@ export interface CallGroup {
   from: string | null;
   calls: {
     id: string;
-    mark: "keep" | "work" | "ask" | "waiting" | "changes" | "old" | null;
+    mark: "keep" | "waiting" | "changes" | "old" | null;
     /** Sent by a choice for this one call, not by a link. */
     chosen: boolean;
   }[];
@@ -44,7 +42,7 @@ export interface WhereCalls {
 /** One call and Echad: whether it can be given, and what became of a tap. */
 export interface EchadCallState {
   /** Why it can't be given now: the sharing rule's reason, in use, or no text. */
-  blocked: "keep" | "work" | "ask" | "off" | "unreadable" | "busy" | "empty" | null;
+  blocked: "keep" | "work" | "off" | "unreadable" | "busy" | "empty" | null;
   /** "soon": can still be undone. */
   going: "soon" | "sending" | null;
   failed: "offline" | "recording" | "takenBack" | "echadFolder" | "echadOff" | "other" | null;
@@ -56,7 +54,6 @@ export interface CallSyncStatus {
   mode:"off" | "hub" | "member";
   on: boolean;
   workMac: boolean | null;
-  workName: string;
   deviceName: string;
   calls: Record<string, CallSyncState>;
   /** Device ids each call recorded here goes to. */
@@ -83,6 +80,8 @@ export interface CallSyncStatus {
       name: string;
       lastSeenAt: string | null;
       waiting: number;
+      /** A work Mac; null until that Mac has said. */
+      work: boolean | null;
     }[];
   } | null;
   member: {
@@ -105,19 +104,21 @@ export interface CallSyncAPI {
   /** The hub's overview. Null on any other Mac, or while sync isn't running. */
   whereCalls(): Promise<MeetingResult<WhereCalls | null>>;
   becomeHub(): Reply;
-  join(args: {
-    address: string;
-    code: string;
-    workMac: boolean;
-    workName: string;
-  }): Reply;
+  join(args: { address: string; code: string; workMac: boolean }): Reply;
   setOn(args: { on: boolean }): Reply;
   leave(): Reply;
-  setWorkMac(args: { workMac: boolean; workName?: string }): Reply;
+  setWorkMac(args: { workMac: boolean }): Reply;
   createCode(args: { kind: "mac" | "phone" }): Reply;
   cancelCode(): Reply;
   removeDevice(args: { id: string }): Reply;
-  setLink(args: { from: string; to: string; on: boolean; earlier?: boolean }): Reply;
+  setLink(args: {
+    from: string;
+    to: string;
+    on: boolean;
+    earlier?: boolean;
+    /** The person was told a work Mac sends its work calls too. Refused without it. */
+    told?: boolean;
+  }): Reply;
   syncNow(): Reply;
   setSharing(args: { id: string; sharing: CallSharing }): Promise<MeetingResult<Meeting>>;
   /** Devices for this one call; null follows the links again. */

@@ -3,7 +3,9 @@
 // first. A Mac uses this to decide what to send, and the hub uses the same
 // function again on every request.
 //
-// link: { from, to, since, earlier }   earlier: also calls recorded before since
+// link: { from, to, since, earlier, work }
+//   earlier: also calls recorded before since
+//   work:    turned on by someone told that every call on that work Mac goes
 const HUB = "hub"; // the hub's own library, as a sender and receiver
 
 // call: { from, createdAt, sendTo }. sendTo is set when the person chose

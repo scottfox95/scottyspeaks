@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { sharingDecision, unanswered } = require("../src/helpers/callSync/sharingRule");
+const { sharingDecision, echadDecision } = require("../src/helpers/callSync/sharingRule");
 const { audience } = require("../src/helpers/callSync/links");
 const { tailnetAddress, isTailnetAddress } = require("../src/helpers/callSync/tailnet");
 
@@ -10,41 +10,62 @@ const call = { createdAt: "2026-12-20T10:00:00.000Z", audio: [] };
 const reason = (item, config) => sharingDecision({ ...call, ...item }, config).reason;
 const sends = (item, config) => sharingDecision({ ...call, ...item }, config).send;
 
-test("a work Mac asks about every call and sends nothing until it is answered", () => {
-  assert.equal(reason({}, work), "ask");
-  assert.equal(sends({}, work), false);
-  assert.equal(sends({ sharing: "work" }, work), false);
-  assert.equal(sends({ sharing: "mine" }, work), true);
+const forEchad = (item, config) => echadDecision({ ...call, ...item }, config).reason;
+const added = {
+  received: true,
+  audio: [{ file: "a.flac", synced: true }, { file: "take/system.caf" }],
+};
+
+test("a kept call, and one once answered as work's or never answered, stays on every Mac", () => {
+  for (const config of [own, work, { ...work, askedUntil: null, workUntil: null }])
+    // "work" and "ask" are what the old question left behind.
+    for (const sharing of ["keep", "work", "ask", "yes", "", true])
+      for (const item of [{}, { received: true }, { sendTo: ["hub"] }, added]) {
+        assert.deepEqual(sharingDecision({ ...call, sharing, ...item }, config), {
+          send: false,
+          reason: "keep",
+        });
+        assert.equal(forEchad({ sharing, ...item }, config), "keep");
+      }
 });
 
-test("keep and work marks win over everything, on every Mac", () => {
-  for (const config of [own, work])
-    for (const sharing of ["keep", "work"])
-      for (const item of [{}, { received: true }, { sendTo: ["hub"] }])
-        assert.equal(sends({ sharing, ...item }, config), false);
+test("a call on a work Mac follows the links like any other", () => {
+  assert.equal(reason({}, work), "own");
+  assert.equal(reason({}, own), "own");
+  assert.equal(reason({ sharing: "mine" }, work), "mine");
 });
 
-test("anything unclear stays put", () => {
+test("what a work Mac never got an answer about stays, until someone shares it", () => {
+  for (const workMac of [true, false]) {
+    const config = { ...own, workMac, askedUntil: "2026-12-20T10:00:01.000Z" };
+    assert.equal(reason({}, config), "keep");
+    assert.equal(reason({ sendTo: ["hub"] }, config), "keep");
+    assert.equal(reason({ createdAt: undefined }, config), "keep");
+    assert.equal(reason(added, config), "keep");
+    assert.equal(sends({ received: true }, config), true);
+    assert.equal(sends({ sharing: "mine" }, config), true);
+    assert.equal(sends({ createdAt: "2026-12-20T10:00:02.000Z" }, config), true);
+  }
+});
+
+test("nothing leaves while sync is off", () => {
+  for (const config of [{ ...own, on: false }, { ...own, mode: "off" }, undefined])
+    assert.equal(sends({ sharing: "mine" }, config), false);
+});
+
+test("nothing recorded on a work Mac can go to Echad, wherever the copy is", () => {
+  assert.equal(forEchad({}, own), "own");
   // Nobody has said whose Mac this is: treated as a work Mac.
-  assert.equal(reason({}, { ...own, workMac: null }), "ask");
-  assert.equal(reason({}, { ...own, workMac: undefined }), "ask");
-  assert.equal(reason({ sharing: "yes" }, own), "ask");
-  assert.equal(sends({ sharing: "mine" }, { ...own, on: false }), false);
-  assert.equal(sends({ sharing: "mine" }, { ...own, mode: "off" }), false);
-  assert.equal(sends({ sharing: "mine" }, undefined), false);
-});
-
-test("choosing devices for a call doesn't answer the work question", () => {
-  assert.equal(reason({ sendTo: ["hub"] }, work), "ask");
-});
-
-test("a call from elsewhere keeps syncing, but audio added on a work Mac asks first", () => {
-  const received = { received: true, audio: [{ file: "a.flac", synced: true }] };
-  assert.equal(sends(received, work), true);
-  const added = { ...received, audio: [...received.audio, { file: "take/system.caf" }] };
-  assert.equal(reason(added, work), "ask");
-  assert.equal(unanswered({ ...call, ...added }), true);
-  assert.equal(sends(added, own), true);
+  for (const workMac of [true, null, undefined]) {
+    assert.equal(forEchad({}, { ...own, workMac }), "work");
+    assert.equal(forEchad({ sharing: "mine" }, { ...own, workMac }), "work");
+    assert.equal(forEchad(added, { ...own, workMac }), "work");
+    assert.equal(forEchad({ received: true }, { ...own, workMac }), "received");
+  }
+  assert.equal(forEchad({ received: true, fromWork: true }, own), "work");
+  const relabelled = { ...own, workUntil: "2026-12-20T10:00:01.000Z" };
+  assert.equal(forEchad({}, relabelled), "work");
+  assert.equal(forEchad({ createdAt: "2026-12-20T10:00:02.000Z" }, relabelled), "own");
 });
 
 test("a call goes exactly where the links from its Mac point", () => {

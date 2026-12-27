@@ -28,8 +28,8 @@ export interface Meeting {
   progress?: { completed: number; total: number };
   autoStopped?: boolean;
   autoStopSeconds?: number;
-  /** Set only when the person marked or answered it; see callSync/sharingRule.js. */
-  sharing?: import("./callSync").CallSharing | "ask";
+  /** Set only when the person marked it. Older values count as "keep"; see callSync/sharingRule.js. */
+  sharing?: import("./callSync").CallSharing;
   /** Devices chosen for this one call, over the links; see callSync/links.js. */
   sendTo?: string[] | null;
   /** Arrived from another device, named in recordedOn. */

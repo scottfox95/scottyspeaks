@@ -24,7 +24,7 @@ function writeTake(file, seconds) {
 function makeMac(t, name, options = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "ss-call-sync-"));
   const store = new MeetingStore(path.join(root, "call-notes"));
-  const mac = { name, root, store, busy: new Set(), recording: false, questions: [] };
+  const mac = { name, root, store, busy: new Set(), recording: false };
   const vault = (value = "") => ({
     read: () => value,
     write: (next) => (value = next),
@@ -42,7 +42,6 @@ function makeMac(t, name, options = {}) {
       isBusy: (id) => mac.busy.has(id),
       isRecording: () => mac.recording,
       strings: () => ({ lang: "en", text: { title: "Calls" } }),
-      onQuestion: (id) => mac.questions.push(id),
       address: () => "127.0.0.1",
       allowAddress: loopback,
       everyMs: 1e9,
@@ -109,8 +108,9 @@ async function join(mac, hub, { links = "both", ...args } = {}) {
   await settle(hub, mac);
 }
 // Made-up calls carry the current time, so `since` is moved back a little.
-function link(hub, from, to, { on = true, earlier = false } = {}) {
-  hub.service.setLink({ from: from.id, to: to.id, on, earlier });
+// told: the person saw that a work Mac sends every call.
+function link(hub, from, to, { on = true, earlier = false, told = true } = {}) {
+  hub.service.setLink({ from: from.id, to: to.id, on, earlier, told });
   const made = hub.service.files.links.find((l) => l.from === from.id && l.to === to.id);
   if (made) made.since = new Date(Date.now() - 1000).toISOString();
 }
