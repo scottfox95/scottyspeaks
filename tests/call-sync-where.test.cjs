@@ -65,6 +65,39 @@ test("a call taken back by the Mac that recorded it is no longer named", async (
   assert.ok(!text(hub).includes("Answered by mistake"));
   assert.ok(!text(hub).includes(call.id));
   assert.equal(group(hub, hub, work).unlisted, 1);
+
+  // Still not named once the hub no longer knows that Mac, or stops being a hub.
+  hub.service.removeDevice(work.id);
+  await settle(hub);
+  assert.equal(group(hub, hub, null).unlisted, 1);
+  assert.ok(!text(hub).includes("Answered by mistake"));
+  await hub.service.leave();
+  await hub.service.becomeHub();
+  assert.ok(!text(hub).includes("Answered by mistake"));
+});
+
+test("an edit on its way to the hub's own copy shows as changes waiting", async (t) => {
+  const hub = await makeHub(t);
+  const home = makeMac(t, "Home laptop");
+  await join(home, hub);
+  const call = home.addCall({ title: "First title" });
+  await settle(home, hub);
+  // The hub's relay has a newer version that its own library hasn't fetched.
+  const { relay } = hub.service.hub;
+  relay.entries[call.id].version = relay.nextVersion();
+  assert.deepEqual(listed(hub, hub, home), [[call.id, "changes"]]);
+});
+
+test("a copy deleted under one hub is never reported to the next", async (t) => {
+  const hub = await makeHub(t);
+  const home = makeMac(t, "Home laptop");
+  await join(home, hub);
+  const call = hub.addCall({ title: "Sent" });
+  await settle(hub, home);
+  home.store.delete(call.id);
+  assert.deepEqual(Object.keys(home.service.files.state.deletedCopies), [call.id]);
+  await home.service.leave();
+  assert.equal(home.service.files.state.deletedCopies, undefined);
 });
 
 test("turning a link off leaves a copy that is no longer updated", async (t) => {

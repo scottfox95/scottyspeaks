@@ -297,7 +297,10 @@ const sampleWhere = () => {
           }
           if (from.id === "hub" || had(call, "hub")) {
             result.calls[call.id] = { title: call.title, createdAt: call.createdAt };
-            group.calls.push({ id: call.id, mark, chosen: false });
+            // One edit still on its way, and one call sent by its own choice.
+            if (call.id === "hub-1" && device.id === "a" && !mark) mark = "changes";
+            const chosen = call.id === "a-2" && device.id === "b";
+            group.calls.push({ id: call.id, mark, chosen });
           } else if (mark === "waiting") group.unlistedWaiting++;
           else group.unlisted++;
         }

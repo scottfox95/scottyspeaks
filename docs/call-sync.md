@@ -27,7 +27,7 @@ What the Studio can and can't list (`src/helpers/callSync/whereCalls.js`):
 - **By title:** calls in the Studio's own call list, on whichever device they also are.
 - **As a count only:** calls that passed through the Studio to other devices. The Studio could read those while it holds them, but doesn't show their titles.
 - **As a count only:** calls the Mac that recorded them has since kept or marked as work, even if a copy is still in the Studio's call list.
-- **Not at all:** calls that never left another Mac. That covers work calls, unanswered ones and kept ones, so another Mac's column says "Known here", not how many calls it has.
+- **Not at all:** calls that never left another Mac. That covers work calls, unanswered ones and kept ones, so another Mac's column says "Calls: 7+": at least that many.
 
 "Waiting" means the device hasn't fetched the call, or for a phone, that it hasn't fully reached the Studio. "No longer updated" is a copy left behind after a link was turned off. A copy deleted or kept on another Mac disappears from its column at that Mac's next check.
 

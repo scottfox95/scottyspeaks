@@ -27,6 +27,8 @@ interface Shared {
   asking: Direction | null;
   question: ReactNode;
   onAsk: Ask;
+  /** Drops the question unanswered: another device was picked. */
+  onDrop: () => void;
   /** Last seen and Remove, for every device but this one. */
   about: (device: Device) => ReactNode;
   /** The call picked out on every device. */
@@ -42,6 +44,8 @@ const amber = "text-amber-800 dark:text-amber-300";
 
 const linkOf = (hub: Hub, from: string, to: string) =>
   hub.links.find((link) => link.from === from && link.to === to);
+const callOn = (where: WhereCalls | null, device: string, id: string | null) =>
+  where?.devices[device]?.flatMap((group) => group.calls).find((call) => call.id === id);
 function count(groups: CallGroup[]) {
   let here = 0;
   let waiting = 0;
@@ -59,7 +63,7 @@ const DeviceIcon = ({ device, className }: { device: Device; className?: string 
 
 export function CallSyncWhere(props: Omit<Shared, "where" | "lit" | "onLit">) {
   const { hub } = props;
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [view, setView] = useState<"columns" | "map">("columns");
   const [lit, setLit] = useState<string | null>(null);
   const [where, setWhere] = useState<WhereCalls | null>(null);
@@ -75,6 +79,17 @@ export function CallSyncWhere(props: Omit<Shared, "where" | "lit" | "onLit">) {
     };
   }, [hub]);
   const shared = { ...props, where, lit, onLit: setLit };
+  // Where the picked call is, in words.
+  const picked = lit && where?.calls[lit];
+  const names = (waiting: boolean) =>
+    new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(
+      hub.devices
+        .filter((device) => {
+          const call = callOn(where, device.id, lit);
+          return call && (call.mark === "waiting") === waiting;
+        })
+        .map((device) => device.name)
+    );
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -101,8 +116,24 @@ export function CallSyncWhere(props: Omit<Shared, "where" | "lit" | "onLit">) {
             </button>
           ))}
         </div>
-        <p className="text-xs text-muted-foreground">
-          {t(view === "columns" ? "callSync.where.columnsHelp" : "callSync.where.mapHelp")}
+        <p
+          role="status"
+          className={cn(
+            "min-w-0 flex-1 basis-64 [overflow-wrap:anywhere]",
+            picked ? "text-sm" : "text-xs text-muted-foreground"
+          )}
+        >
+          {picked
+            ? [
+                t("callSync.where.pickedOn", {
+                  title: picked.title || t("meetings.untitled"),
+                  devices: names(false),
+                }),
+                names(true) && t("callSync.where.pickedWaiting", { devices: names(true) }),
+              ]
+                .filter(Boolean)
+                .join(" ")
+            : t(view === "columns" ? "callSync.where.columnsHelp" : "callSync.where.mapHelp")}
         </p>
       </div>
       {view === "columns" ? <Columns {...shared} /> : <DeviceMap {...shared} />}
@@ -112,7 +143,7 @@ export function CallSyncWhere(props: Omit<Shared, "where" | "lit" | "onLit">) {
 
 function Columns(props: Shared) {
   return (
-    <div className="-mx-1 grid snap-x auto-cols-[minmax(13.5rem,1fr)] grid-flow-col items-start gap-3 overflow-x-auto px-1 pb-3 pt-1 max-[700px]:auto-cols-[86%]">
+    <div className="-mx-1 grid snap-x scroll-px-1 auto-cols-[minmax(13.5rem,1fr)] grid-flow-col items-start gap-3 overflow-x-auto px-1 pb-3 pt-1 max-[700px]:auto-cols-[86%]">
       {props.hub.devices.map((device) => (
         <DeviceCalls key={device.id} {...props} device={device} switches />
       ))}
@@ -127,9 +158,11 @@ function Counts({ device, groups }: { device: Device; groups: CallGroup[] }) {
   const partial = device.kind === "mac" && device.lastSeenAt;
   return (
     <>
-      <span>{t(partial ? "callSync.where.known" : "callSync.where.total", { total: here })}</span>
+      <span className="whitespace-nowrap">
+        {t("callSync.where.total", { total: partial ? `${here}+` : here })}
+      </span>
       {waiting > 0 && (
-        <span data-waiting className="font-medium">
+        <span data-waiting className="whitespace-nowrap font-medium">
           {t("callSync.where.waitingCount", { total: waiting })}
         </span>
       )}
@@ -178,7 +211,11 @@ function DeviceCalls({
       {own && (
         <div>
           <h5 className={heading}>{t("callSync.where.recordedOn", { device: device.name })}</h5>
-          <CallList {...props} group={own} />
+          <CallList
+            {...props}
+            group={own}
+            label={t("callSync.where.recordedOn", { device: device.name })}
+          />
         </div>
       )}
       {senders.map((sender) => {
@@ -192,14 +229,20 @@ function DeviceCalls({
               <h5 className={heading}>{t("callSync.from", { device: sender.name })}</h5>
             )}
             {switches && asking?.from === sender.id && asking.to === device.id && props.question}
-            {group && <CallList {...props} group={group} />}
+            {group && (
+              <CallList
+                {...props}
+                group={group}
+                label={t("callSync.linkName", { from: sender.name, to: device.name })}
+              />
+            )}
           </div>
         );
       })}
       {removed && (
         <div className="border-t border-border pt-2">
           <h5 className={heading}>{t("callSync.where.fromRemoved")}</h5>
-          <CallList {...props} group={removed} />
+          <CallList {...props} group={removed} label={t("callSync.where.fromRemoved")} />
         </div>
       )}
       {where && !groups.length && (
@@ -221,7 +264,15 @@ function LinkSwitch({ hub, disabled, onAsk, from, to }: Shared & { from: Device;
       type="button"
       role="switch"
       aria-checked={!!link}
-      aria-label={t("callSync.linkName", { from: from.name, to: to.name })}
+      data-link={`${from.id}>${to.id}`}
+      // Starts with the words on screen, so voice control finds it.
+      aria-label={[
+        t("callSync.from", { device: from.name }),
+        t("callSync.linkName", { from: from.name, to: to.name }),
+        link?.earlier && t("callSync.where.earlier"),
+      ]
+        .filter(Boolean)
+        .join(". ")}
       // Not `disabled`, which would drop keyboard focus on every change.
       aria-disabled={disabled}
       onClick={(event) =>
@@ -258,8 +309,17 @@ function LinkSwitch({ hub, disabled, onAsk, from, to }: Shared & { from: Device;
   );
 }
 
-function CallList({ where, work, lit, onLit, group }: Shared & { group: CallGroup }) {
+function CallList({
+  hub,
+  where,
+  work,
+  lit,
+  onLit,
+  group,
+  label,
+}: Shared & { group: CallGroup; label: string }) {
   const { t, i18n } = useTranslation();
+  const titlesOn = hub.devices[0].name;
   const [all, setAll] = useState(false);
   // A picked call shows even when it is further down than the recent ones.
   const calls = group.calls.filter((call, index) => all || index < RECENT || call.id === lit);
@@ -279,9 +339,12 @@ function CallList({ where, work, lit, onLit, group }: Shared & { group: CallGrou
     changes: t("callSync.where.changes"),
     old: t("callSync.where.old"),
   };
+  const toggle = all
+    ? t("callSync.where.showFewer")
+    : t("callSync.where.showAll", { total: group.calls.length });
   return (
     <>
-      <ul className="-mx-2">
+      <ul className="-mx-2" aria-label={label}>
         {calls.map(({ id, mark, chosen }) => {
           const late = mark === "waiting" || mark === "changes";
           return (
@@ -329,23 +392,22 @@ function CallList({ where, work, lit, onLit, group }: Shared & { group: CallGrou
         <button
           type="button"
           aria-expanded={all}
+          aria-label={`${toggle}. ${label}`}
           onClick={() => setAll(!all)}
           className={cn("min-h-7 rounded text-xs font-medium underline underline-offset-2", ring)}
         >
-          {all
-            ? t("callSync.where.showFewer")
-            : t("callSync.where.showAll", { total: group.calls.length })}
+          {toggle}
         </button>
       )}
       {group.unlisted > 0 && (
         <p className="py-1 text-xs text-muted-foreground">
-          {t("callSync.where.unlisted", { total: group.unlisted })}
+          {t("callSync.where.unlisted", { hub: titlesOn, total: group.unlisted })}
         </p>
       )}
       {group.unlistedWaiting > 0 && (
         <p className={cn("flex items-center gap-1 py-1 text-xs", amber)}>
           <Clock className="size-3 shrink-0" aria-hidden="true" />
-          {t("callSync.where.unlistedWaiting", { total: group.unlistedWaiting })}
+          {t("callSync.where.unlistedWaiting", { hub: titlesOn, total: group.unlistedWaiting })}
         </p>
       )}
     </>
@@ -354,7 +416,11 @@ function CallList({ where, work, lit, onLit, group }: Shared & { group: CallGrou
 
 /** Devices and arrows; the picked one's calls beside them. */
 function DeviceMap(props: Shared) {
-  const { hub, where, disabled, asking, onAsk } = props;
+  const { hub, where, disabled, asking, onAsk, onDrop, lit } = props;
+  const arrived = (from: Device, to: Device) => {
+    const group = where?.devices[to.id]?.find((item) => item.from === from.id);
+    return count(group ? [group] : []);
+  };
   const { t } = useTranslation();
   const arrow = useId();
   const box = useRef<HTMLDivElement>(null);
@@ -425,7 +491,7 @@ function DeviceMap(props: Shared) {
     .sort((a, b) => Number(a.near && a.live) - Number(b.near && b.live));
 
   return (
-    <div className="grid items-start gap-4 min-[1000px]:grid-cols-[minmax(0,1.6fr)_minmax(16rem,1fr)]">
+    <div className="grid items-start gap-4 min-[1200px]:grid-cols-[minmax(0,1.6fr)_minmax(16rem,1fr)]">
       <div ref={box} data-map className="relative w-full" style={{ height }}>
         {width > 0 && (
           <>
@@ -465,17 +531,24 @@ function DeviceMap(props: Shared) {
             {devices.map((item) => {
               const { x, y } = spot(item.id);
               const on = item === device;
+              const call = callOn(where, item.id, lit);
               return (
                 <button
                   key={item.id}
                   type="button"
                   aria-pressed={on}
                   title={item.name}
-                  onClick={() => setPicked(item.id)}
+                  onClick={() => {
+                    if (item !== device) onDrop();
+                    setPicked(item.id);
+                  }}
                   style={{ left: x, top: y, width: nodeWidth, height: nodeHeight }}
                   className={cn(
                     "absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-lg px-2 text-center text-xs tabular-nums shadow-[var(--shadow-card)] transition-colors duration-150",
                     ring,
+                    // On every device that has the picked call; dashed while it waits.
+                    call && "outline-2 outline-offset-2 outline-foreground",
+                    call?.mark === "waiting" && "outline-dashed",
                     on
                       ? "bg-primary text-primary-foreground"
                       : "bg-card text-muted-foreground hover:bg-muted [&_[data-waiting]]:text-amber-800 dark:[&_[data-waiting]]:text-amber-300"
@@ -491,11 +564,24 @@ function DeviceMap(props: Shared) {
                 </button>
               );
             })}
+            {/* What comes in is only a number; its switch is on the device that sends. */}
+            {where &&
+              arrows
+                .filter(({ near, mine }) => near && !mine)
+                .map(({ from, to, middle }) => (
+                  <span
+                    key={`${from.id}>${to.id}`}
+                    aria-hidden="true"
+                    style={middle}
+                    className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded bg-background px-1.5 text-xs font-semibold tabular-nums"
+                  >
+                    {arrived(from, to).here}
+                  </span>
+                ))}
             {arrows
               .filter(({ mine }) => mine)
               .map(({ from, to, live, middle }) => {
-                const group = where?.devices[to.id]?.find((item) => item.from === from.id);
-                const { here, waiting } = count(group ? [group] : []);
+                const { here, waiting } = arrived(from, to);
                 const label = [
                   t("callSync.linkName", { from: from.name, to: to.name }),
                   where && live && t("callSync.where.total", { total: here }),
@@ -508,6 +594,7 @@ function DeviceMap(props: Shared) {
                     key={`${from.id}>${to.id}`}
                     type="button"
                     role="switch"
+                    data-link={`${from.id}>${to.id}`}
                     aria-checked={live}
                     aria-label={label}
                     title={label}
@@ -519,6 +606,9 @@ function DeviceMap(props: Shared) {
                     className={cn(
                       "absolute inline-flex h-8 min-w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center gap-1 rounded-full px-2 text-xs font-semibold tabular-nums aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
                       ring,
+                      asking?.from === from.id &&
+                        asking.to === to.id &&
+                        "outline-2 outline-offset-2 outline-foreground",
                       !live
                         ? "bg-background text-foreground shadow-[inset_0_0_0_1.5px_var(--color-muted-foreground)] hover:bg-muted"
                         : waiting
@@ -529,8 +619,7 @@ function DeviceMap(props: Shared) {
                     {!live ? "+" : where ? here : "✓"}
                     {live && waiting > 0 && (
                       <>
-                        <Clock className="size-3" aria-hidden="true" />
-                        {waiting}
+                        <Clock className="size-3" aria-hidden="true" />+{waiting}
                       </>
                     )}
                   </button>

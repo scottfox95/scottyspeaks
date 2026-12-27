@@ -76,8 +76,15 @@ class SyncFiles {
   saveDevices() {
     atomicJson(this.path("devices.json"), { list: this.devices, links: this.links });
   }
+  // The hub's record of this call goes, but its owner had taken it back, so the
+  // hub's overview goes on not naming it. The caller saves.
+  rememberTakenBack(id) {
+    (this.state.takenBack ||= {})[id] = true;
+  }
   // This Mac stops being the hub: nothing is passed on from here any more.
   dropHeld() {
+    for (const [id, entry] of Object.entries(this.state.relay || {}))
+      if (entry.stopped) this.rememberTakenBack(id);
     delete this.state.relay;
     this.state.epoch = crypto.randomUUID();
     this.saveState();

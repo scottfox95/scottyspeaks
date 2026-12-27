@@ -220,6 +220,7 @@ class CallSyncService {
     delete state.policy;
     delete state.hubEpoch;
     delete state.deletedOwn;
+    delete state.deletedCopies;
     state.calls = {};
     this.files.saveState();
   }
@@ -397,8 +398,7 @@ class CallSyncService {
   // The hub's screen: which calls are on which device. Null anywhere else.
   whereCalls() {
     if (!this.hub) return null;
-    const { links, state } = this.files;
-    return whereCalls({ relay: this.hub.relay, calls: this.calls, links, state });
+    return whereCalls({ relay: this.hub.relay, calls: this.calls, state: this.files.state });
   }
   hubStatus(code) {
     const { counts, bytes } = this.hub?.relay.waiting() || { counts: {}, bytes: 0 };

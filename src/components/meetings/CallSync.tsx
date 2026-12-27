@@ -62,7 +62,12 @@ function ConfirmButton({
       </Button>
     );
   return (
-    <div role="group" aria-label={message} className="flex flex-wrap items-center gap-2">
+    <div
+      role="group"
+      aria-label={message}
+      onKeyDown={(event) => event.key === "Escape" && setAsking(false)}
+      className="flex flex-wrap items-center gap-2"
+    >
       <p className="text-sm">{message}</p>
       <Button
         size="sm"
@@ -448,20 +453,37 @@ function WhoSends({
   // The direction being turned on or off, while it asks.
   const [asking, setAsking] = useState<Direction | null>(null);
   const asked = useRef<HTMLButtonElement | null>(null);
+  const section = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const from = hub.devices.find((device) => device.id === asking?.from);
   const to = hub.devices.find((device) => device.id === asking?.to);
   const close = () => {
     setAsking(null);
-    asked.current?.focus();
+    // The other view has its own control for the same direction.
+    const same = asking && `[data-link="${CSS.escape(`${asking.from}>${asking.to}`)}"]`;
+    const control = asked.current?.isConnected
+      ? asked.current
+      : same && section.current?.querySelector<HTMLElement>(same);
+    (control || heading.current)?.focus();
   };
   const answer = (choice: { on: boolean; earlier?: boolean }) => {
     if (asking) void run(api.setLink({ ...asking, ...choice }));
     close();
   };
   return (
-    <section aria-labelledby="who-sends" data-who-sends className="flex flex-col gap-3">
+    <section
+      ref={section}
+      aria-labelledby="who-sends"
+      data-who-sends
+      className="flex flex-col gap-3"
+    >
       <div>
-        <h3 id="who-sends" className="text-sm font-semibold">
+        <h3
+          ref={heading}
+          id="who-sends"
+          tabIndex={-1}
+          className="text-sm font-semibold outline-none"
+        >
           {t("callSync.where.title")}
         </h3>
         <p className="mt-0.5 max-w-prose text-xs leading-relaxed text-muted-foreground">
@@ -492,8 +514,9 @@ function WhoSends({
           asked.current = control;
           setAsking(direction);
         }}
+        onDrop={() => setAsking(null)}
         about={(device) => (
-          <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-x-1 text-xs text-muted-foreground [&>button]:-mr-2 [&>button]:ml-auto [&>button]:px-2">
             {device.lastSeenAt &&
               t("callSync.lastSeen", {
                 time: new Date(device.lastSeenAt).toLocaleString(i18n.language, {
@@ -506,14 +529,17 @@ function WhoSends({
             <ConfirmButton
               label={t("callSync.remove")}
               ariaLabel={t("callSync.removeDevice", { name: device.name })}
-              message={
-                device.kind === "phone"
-                  ? t("callSync.removePhoneHelp")
-                  : t("callSync.removeMacHelp")
-              }
+              message={`${t("callSync.removeDevice", { name: device.name })}. ${t(
+                device.kind === "phone" ? "callSync.removePhoneHelp" : "callSync.removeMacHelp"
+              )}`}
               action={t("callSync.remove")}
               disabled={disabled}
-              onConfirm={() => void run(api.removeDevice({ id: device.id }))}
+              onConfirm={() =>
+                // Its card goes, and the focused button with it.
+                void run(api.removeDevice({ id: device.id })).then(
+                  (removed) => removed && heading.current?.focus()
+                )
+              }
             />
           </div>
         )}
@@ -556,7 +582,7 @@ function LinkQuestion({
 }) {
   const { t } = useTranslation();
   const text = on
-    ? `${t("callSync.linkStop", { from, to })} ${t(phone ? "callSync.stopPhone" : "callSync.stopMac")}`
+    ? `${t("callSync.linkStop", { from, to })} ${t(phone ? "callSync.stopPhone" : "callSync.stopMac")} ${t("callSync.stopChosen")}`
     : t("callSync.linkStart", { from, to });
   return (
     <div
@@ -835,7 +861,13 @@ export function CallSyncRow({
             <Button size="sm" variant="outline" disabled={disabled} onClick={() => answer("work")}>
               {t("callSync.answerWork", { work })}
             </Button>
-            <Button size="sm" variant="outline" disabled={disabled} onClick={() => answer("mine")}>
+            <Button
+              size="sm"
+              variant="outline"
+              // Devices ticked but not saved wouldn't count yet.
+              disabled={disabled || !!chosen}
+              onClick={() => answer("mine")}
+            >
               {t("callSync.answerMine")}
             </Button>
           </div>

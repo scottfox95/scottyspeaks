@@ -135,6 +135,8 @@ class Relay {
       includes,
       stopped: false,
     };
+    // Sent again on purpose.
+    delete this.files.state.takenBack?.[id];
     // Judged with the new facts before anything is stored.
     this.entries[id] = next;
     if (!this.audience(id).length) {
@@ -210,7 +212,9 @@ class Relay {
     for (const [call, entry] of Object.entries(this.entries)) {
       delete entry.got[id];
       delete entry.replies[id];
-      if (entry.origin === id) delete this.entries[call];
+      if (entry.origin !== id) continue;
+      if (entry.stopped) this.files.rememberTakenBack(call);
+      delete this.entries[call];
     }
     this.tidyAll();
   }

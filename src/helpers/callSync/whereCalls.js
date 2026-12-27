@@ -5,7 +5,7 @@
 // The same goes for a call its owner took back (kept, or a work call): the hub
 // isn't told which, so it names neither. Calls that never left another Mac are
 // unknown here and don't appear at all.
-const { HUB, linked } = require("./links");
+const { HUB } = require("./links");
 
 // Returns { calls: { id: { title, createdAt } }, devices: { id: [group] } }
 // group: { from, calls: [{ id, mark, chosen }], unlisted, unlistedWaiting }
@@ -13,8 +13,8 @@ const { HUB, linked } = require("./links");
 //   mark      keep, work, ask    why a call recorded on the hub stays here
 //             waiting, changes   the call, or its newest changes, still to arrive
 //             old                a copy that gets no more changes
-//   chosen    sent here by a choice for this one call, not by a link
-function whereCalls({ relay, calls, links, state }) {
+//   chosen    sent here by a choice for this one call, whatever the link says
+function whereCalls({ relay, calls, state }) {
   const named = {};
   const devices = Object.fromEntries(relay.devices().map(({ id }) => [id, new Map()]));
   const library = new Set(calls.ids());
@@ -33,7 +33,6 @@ function whereCalls({ relay, calls, links, state }) {
     named[id] ||= { title: call.title, createdAt: call.createdAt };
     group.calls.push({ id, mark, chosen });
   };
-  const chosen = (from, to, sendTo) => Array.isArray(sendTo) && !linked(links, from, to);
 
   for (const id of library) {
     const call = calls.summary(id);
@@ -41,8 +40,12 @@ function whereCalls({ relay, calls, links, state }) {
     if (call?.received) {
       const origin = entry?.origin || state.calls[id]?.origin;
       const from = relay.device(origin) ? origin : null;
-      const old = entry && !entry.stopped && !entry.left && !relay.audience(id).includes(HUB);
-      place(HUB, from, id, !entry?.stopped, old ? "old" : null, chosen(from, HUB, entry?.sendTo));
+      const listed = !entry?.stopped && !state.takenBack?.[id];
+      const meant = !!entry && relay.audience(id).includes(HUB);
+      let mark = null;
+      if (meant && relay.pending(id).includes(HUB)) mark = "changes";
+      else if (entry && !entry.left && !meant) mark = "old";
+      place(HUB, from, id, listed, mark, meant && Array.isArray(entry.sendTo));
       continue;
     }
     const { send, reason } = calls.decision(id);
@@ -51,7 +54,7 @@ function whereCalls({ relay, calls, links, state }) {
     place(HUB, HUB, id, true, mark);
     // Finished, but this Mac hasn't passed it on yet.
     if (send && !entry && !call?.blank)
-      for (const device of to) place(device, HUB, id, true, "waiting", chosen(HUB, device, call.sendTo));
+      for (const device of to) place(device, HUB, id, true, "waiting", Array.isArray(call.sendTo));
   }
 
   for (const [id, entry] of Object.entries(relay.entries)) {
@@ -70,7 +73,7 @@ function whereCalls({ relay, calls, links, state }) {
       else if (pending.includes(to)) mark = got[to]?.version ? "changes" : "waiting";
       // Deleted from the hub's library, so it isn't on this Mac any more.
       else if (got[to]?.version && to !== HUB) mark = meant || entry.left ? null : "old";
-      if (mark !== undefined) place(to, origin, id, listed, mark, meant && chosen(origin, to, sendTo));
+      if (mark !== undefined) place(to, origin, id, listed, mark, meant && Array.isArray(sendTo));
     }
   }
 
