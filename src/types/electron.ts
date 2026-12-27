@@ -301,6 +301,7 @@ declare global {
       speech: import("./speech").SpeechAPI;
       callAgent: import("./callAgent").CallAgentAPI;
       meetings: import("./meeting").MeetingAPI;
+      callSync?: import("./callSync").CallSyncAPI;
       recordingAlerts: import("./recordingAlerts").RecordingAlertsAPI;
       captures: import("./capture").CaptureAPI;
       screenRecordings: import("./screenRecording").ScreenRecordingAPI;

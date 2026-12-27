@@ -2,6 +2,7 @@ import { ReadAloud } from "../speech/ReadAloud";
 import { CallAgentPanel } from "./CallAgentPanel";
 import { MeetingAudioPlayer, type MeetingAudioHandle } from "./MeetingAudioPlayer";
 import { TrimRecording } from "./TrimRecording";
+import { CallSyncRow, CallSyncSettings, useCallSync } from "./CallSync";
 import RecordingAlertBanner from "../RecordingAlertBanner";
 import { editable, changedFields, rebaseDraft } from "./meetingDraft";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -130,6 +131,13 @@ export default function MeetingsView() {
       listGeneration.current++;
     };
   }, [query, refreshList]);
+  const { status: sync, setStatus: setSync } = useCallSync();
+  // Calls that arrived, changed or left while this page is open.
+  const syncOn = !!sync?.on;
+  useEffect(() => {
+    if (!syncOn) return;
+    return window.electronAPI.callSync?.onChanged(() => void refreshList().catch(() => {}));
+  }, [syncOn, refreshList]);
   const flush = useCallback(async (): Promise<void> => {
     if (timer.current) clearTimeout(timer.current);
     if (pending.current) {
@@ -151,13 +159,20 @@ export default function MeetingsView() {
         // Background transcription changes metadata. Retry only when the fields
         // we edited still equal their original values; real edit conflicts remain visible.
         const latest = await unwrap(api.get({ id: value.id }));
-        if (
-          !Object.keys(patch).every(
-            (key) => JSON.stringify(latest[key]) === JSON.stringify(base[key])
-          )
-        )
-          throw e;
-        saved = await unwrap(api.save({ id: value.id, revision: latest.revision, patch }));
+        const collided = !Object.keys(patch).every(
+          (key) => JSON.stringify(latest[key]) === JSON.stringify(base[key])
+        );
+        // The same text arrived changed from another device: keep both versions.
+        const fromSync = !!latest.syncedAt && latest.syncedAt !== base.syncedAt;
+        if (collided && !fromSync) throw e;
+        // Only the names changed here; the others may be newer over there.
+        if (collided && patch.speakers)
+          patch.speakers = Object.fromEntries(
+            Object.entries(patch.speakers).filter(([key, name]) => base.speakers?.[key] !== name)
+          );
+        saved = await unwrap(
+          api.save({ id: value.id, revision: latest.revision, patch, keepBoth: collided })
+        );
       }
       baseline.current = saved;
       if (current.current?.id === saved.id) {
@@ -584,7 +599,8 @@ export default function MeetingsView() {
       {settings && config && (
         <section
           aria-label={t("meetings.settings")}
-          className="flex flex-col gap-3 border-b border-border bg-muted/20 px-6 py-4"
+          // Taller on the hub, so "who sends to whom" is seen whole.
+          className={`flex shrink-0 flex-col gap-3 overflow-y-auto border-b border-border bg-muted/20 px-6 py-4 ${sync?.hub ? "max-h-[85vh]" : "max-h-[65vh]"}`}
         >
           <div className="flex flex-wrap items-end gap-4">
             <label className="flex flex-col gap-1 text-xs">
@@ -718,11 +734,16 @@ export default function MeetingsView() {
             )}
           </div>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            {config.provider === "local" ? t("meetings.localHelp") : t("meetings.cloudHelp")}
+            {config.provider !== "local"
+              ? t("meetings.cloudHelp")
+              : syncOn
+                ? t("callSync.localHelp")
+                : t("meetings.localHelp")}
           </p>
           {!config.captureAvailable && (
             <p className="text-xs text-muted-foreground">{t("meetings.captureUnavailable")}</p>
           )}
+          {sync && <CallSyncSettings status={sync} onStatus={setSync} />}
         </section>
       )}
       <div className="flex min-h-0 flex-1">
@@ -784,7 +805,14 @@ export default function MeetingsView() {
                   })}{" "}
                   · {t(`meetings.status.${item.status}`)}
                   {!!item.recordedDuration && ` · ${clock(item.recordedDuration)}`}
+                  {item.recordedOn && ` · ${item.recordedOn}`}
                 </span>
+                {sync?.calls[item.id] === "ask" && (
+                  <span className="text-[11px] font-medium text-foreground">
+                    {t("callSync.question", { work: sync.workName || t("callSync.work") })}{" "}
+                    {t("callSync.notSynced")}
+                  </span>
+                )}
                 {item.preview && (
                   <span className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
                     {item.preview.replace(/[#>*`]/g, "").trim()}
@@ -855,7 +883,11 @@ export default function MeetingsView() {
                         ? t("meetings.unsaved")
                         : t("meetings.saved")}{" "}
                     ·{" "}
-                    {config?.provider === "openrouter" ? t("meetings.cloud") : t("meetings.local")}
+                    {config?.provider === "openrouter"
+                      ? t("meetings.cloud")
+                      : syncOn
+                        ? t("callSync.localTranscription")
+                        : t("meetings.local")}
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <Button
@@ -943,6 +975,49 @@ export default function MeetingsView() {
                     )}
                   </div>
                 </div>
+                {sync && (
+                  <CallSyncRow
+                    meeting={meeting}
+                    status={sync}
+                    tab={tab}
+                    disabled={busy}
+                    onShare={(sharing) =>
+                      act(async () => {
+                        await flush();
+                        adopt(
+                          await unwrap(
+                            window.electronAPI.callSync!.setSharing({ id: meeting.id, sharing })
+                          )
+                        );
+                      })
+                    }
+                    onDestinations={(to) =>
+                      act(async () => {
+                        await flush();
+                        adopt(
+                          await unwrap(
+                            window.electronAPI.callSync!.setDestinations({ id: meeting.id, to })
+                          )
+                        );
+                      })
+                    }
+                    onVersion={(versionId, use) =>
+                      act(async () => {
+                        await flush();
+                        adopt(
+                          await unwrap(
+                            window.electronAPI.callSync!.resolveVersion({
+                              id: meeting.id,
+                              versionId,
+                              use,
+                            })
+                          )
+                        );
+                        await refreshList();
+                      })
+                    }
+                  />
+                )}
                 {transcribing && (
                   <p role="status" className="text-sm text-muted-foreground">
                     {meeting.status === "queued"

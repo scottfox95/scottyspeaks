@@ -87,6 +87,7 @@ class MeetingStore {
     fs.mkdirSync(root, { recursive: true, mode: 0o700 });
     if (!fs.lstatSync(root).isDirectory()) throw new Error("Invalid call directory");
     this.root = fs.realpathSync(root);
+    this.deleteListeners = [];
     root = this.root;
     this.indexPath = path.join(root, "index.json");
     this.index = this.loadIndex();
@@ -244,7 +245,20 @@ class MeetingStore {
           } = item;
           const preview = (item.notes?.trim() || item.transcript?.trim() || "").slice(0, 160);
           return [
-            { id: meetingId, title, createdAt, updatedAt, status, revision, exportPath, provider, recordedDuration, preview },
+            {
+              id: meetingId,
+              title,
+              createdAt,
+              updatedAt,
+              status,
+              revision,
+              exportPath,
+              provider,
+              recordedDuration,
+              preview,
+              // Named only for calls that came from another device.
+              ...(item.received && item.recordedOn ? { recordedOn: item.recordedOn } : {}),
+            },
           ];
         } catch {
           return [];
@@ -275,6 +289,40 @@ class MeetingStore {
     };
     fs.mkdirSync(this.directory(id), { mode: 0o700 });
     atomicJson(path.join(this.directory(id), "session.json"), item);
+    this.index.ids.unshift(id);
+    this.persistIndex();
+    return item;
+  }
+  // The folder for a call arriving from another device, made before its audio
+  // is moved in. The call is listed only once addSynced() has written it.
+  syncedDirectory(id) {
+    const directory = this.directory(id);
+    fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+    if (!fs.lstatSync(directory).isDirectory() || fs.realpathSync(directory) !== directory)
+      throw new Error("Invalid call directory");
+    return directory;
+  }
+  addSynced(id, fields) {
+    if (this.index.ids.includes(id)) throw new Error("Call already exists");
+    const now = new Date().toISOString();
+    const item = {
+      title: "",
+      notes: "",
+      transcript: "",
+      transcriptEdited: false,
+      segments: [],
+      speakers: {},
+      createdAt: now,
+      status: "draft",
+      provider: "",
+      audio: [],
+      ...fields,
+      id,
+      received: true,
+      updatedAt: now,
+      revision: 1,
+    };
+    atomicJson(path.join(this.syncedDirectory(id), "session.json"), item);
     this.index.ids.unshift(id);
     this.persistIndex();
     return item;
@@ -310,6 +358,50 @@ class MeetingStore {
     }
     return this.update(id, next);
   }
+  // Saves an edit made while the same text arrived changed from another device.
+  // What is being typed stays in place; the text it replaces is kept beside it.
+  saveKeepingBoth(id, patch, revision) {
+    const item = this.get(id);
+    const replaced = [];
+    for (const kind of ["title", "notes", "transcript"]) {
+      const text = item[kind];
+      if (!Object.hasOwn(patch, kind) || patch[kind] === text || !text?.trim()) continue;
+      replaced.push({
+        id: hash(`${kind}\0${text}`).slice(0, 32),
+        kind,
+        text,
+        from: item.recordedOn || "",
+        at: item.syncedAt || item.updatedAt,
+      });
+    }
+    if (patch.speakers) {
+      const names = item.speakers || {};
+      // A name given on another device and replaced here survives in a copy of
+      // the transcript as it read there.
+      const lost = Object.keys(names).some(
+        (key) => names[key] && patch.speakers[key] !== undefined && patch.speakers[key] !== names[key]
+      );
+      const text = lost ? require("./callSync/callDocument").transcriptText(item) : "";
+      if (text?.trim() && !replaced.some((entry) => entry.text === text))
+        replaced.push({
+          id: hash(`transcript\0${text}`).slice(0, 32),
+          kind: "transcript",
+          text,
+          from: item.recordedOn || "",
+          at: item.syncedAt || item.updatedAt,
+        });
+      patch = { ...patch, speakers: { ...names, ...patch.speakers } };
+    }
+    this.save(id, patch, revision);
+    if (!replaced.length) return this.get(id);
+    const ids = new Set(replaced.map((entry) => entry.id));
+    return this.update(id, {
+      otherVersions: [
+        ...(item.otherVersions || []).filter((entry) => !ids.has(entry.id)),
+        ...replaced,
+      ],
+    });
+  }
   update(id, patch) {
     const item = this.get(id);
     const next = {
@@ -329,6 +421,8 @@ class MeetingStore {
     // Synchronous validation, revocation and removal cannot interleave with IPC saves.
     // rm removes symlinks inside this directory, never their external targets.
     this.beforeDelete?.(id);
+    // Sync remembers the deletion first, so the call is never fetched again.
+    for (const listener of this.deleteListeners) listener(id);
     fs.rmSync(this.directory(id), { recursive: true });
     this.index.ids = this.index.ids.filter((value) => value !== id);
     this.persistIndex();
@@ -405,4 +499,4 @@ class MeetingStore {
     return { path: destination, meeting };
   }
 }
-module.exports = { MeetingStore, parseTranscript, renderMarkdown, timestamp };
+module.exports = { MeetingStore, parseTranscript, renderMarkdown, timestamp, atomicJson };

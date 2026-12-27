@@ -34,6 +34,6 @@ Drafts and original audio are kept under the app's user-data directory in `call-
 
 After a crash or imported recording, transcribe the saved audio and start a new call for additional recording. SS2 blocks appending where it cannot safely establish the next timestamp. An unexpected shutdown can still damage an audio file being written; recovery is best effort.
 
-Pinned folder paths and call contents are local to each Mac. Pin the appropriate work folders on the work Mac. Use the existing settings export/import scripts to transfer dictation preferences and learned vocabulary deliberately; call audio and the OpenRouter key are not included in that settings transfer.
+Pinned folder paths are local to each Mac, and so are call contents unless you turn on [call sync](call-sync.md), which is off by default. Pin the appropriate work folders on the work Mac. Use the existing settings export/import scripts to transfer dictation preferences and learned vocabulary deliberately; call audio and the OpenRouter key are not included in that settings transfer.
 
 This version provides transcripts and your own notes. Automatic summaries, decisions and action extraction are potential follow-ups, not enabled features.
