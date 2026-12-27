@@ -8,7 +8,7 @@ const { SyncCalls } = require("./syncCalls");
 const { AudioCopies } = require("./audioCopies");
 const { SyncHub } = require("./syncHub");
 const { SyncMember } = require("./syncMember");
-const { SHARING, kept } = require("./sharingRule");
+const { SHARING, staysHere } = require("./sharingRule");
 const { HUB, linked } = require("./links");
 const { whereCalls } = require("./whereCalls");
 const { tailnetAddress, isTailnetAddress } = require("./tailnet");
@@ -82,7 +82,8 @@ class CallSyncService {
     this.queue = Promise.resolve();
     store.deleteListeners.push((id) => {
       this.hub?.beforeDelete(id);
-      this.files.markDeleted(id, kept(this.calls.summary(id) || {}) ? "stop" : "leave");
+      const call = this.calls.summary(id);
+      this.files.markDeleted(id, call && staysHere(call, this.config) ? "stop" : "leave");
     });
   }
   get config() {

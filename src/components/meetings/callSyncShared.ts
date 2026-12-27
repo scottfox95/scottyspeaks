@@ -24,7 +24,7 @@ export function useSyncRun(onStatus: (status: CallSyncStatus) => void) {
       setBusy(false);
     }
   };
-  return { busy, error, run };
+  return { busy, error, run, clear: () => setError("") };
 }
 
 /** Why the hub can't be reached right now; empty when it can. */

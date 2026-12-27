@@ -44,9 +44,12 @@ export function CallDevices({
   const { t } = useTranslation();
   const words = useWords();
   const api = window.electronAPI.callSync!;
-  const { busy, error, run } = useSyncRun(onStatus);
+  const { busy, error, run, clear } = useSyncRun(onStatus);
   const message = useHubMessage(status.on, hub);
   const [where, setWhere] = useState<WhereCalls | null>(null);
+  // Why the calls below may be out of date.
+  const [stale, setStale] = useState("");
+  const [tries, setTries] = useState(0);
   const [chosen, setChosen] = useState<View | null>(saved);
   const [query, setQuery] = useState("");
   const [width, setWidth] = useState(0);
@@ -70,12 +73,17 @@ export function CallDevices({
     let current = true;
     void api
       .whereCalls()
-      .then((result) => current && result.success && setWhere(result.data))
-      .catch(() => {});
+      .then((result) => {
+        if (!result.success) throw new Error("error" in result ? result.error : "");
+        if (!current) return;
+        setWhere(result.data);
+        setStale("");
+      })
+      .catch((e) => current && setStale(e instanceof Error ? e.message : String(e)));
     return () => {
       current = false;
     };
-  }, [api, hub]);
+  }, [api, hub, tries]);
 
   const sources = useMemo(() => sourcesOf(hub, where), [hub, where]);
   const narrow = width <= 700;
@@ -90,6 +98,7 @@ export function CallDevices({
     disabled,
     narrow,
     onOpen: (sheet) => {
+      clear();
       openers.current = [...openers.current.slice(0, open.length), document.activeElement];
       setSheets([...open.map((item) => item.sheet), sheet]);
     },
@@ -162,11 +171,13 @@ export function CallDevices({
           from={from}
           to={to}
           disabled={disabled}
-          onCancel={back}
-          onAnswer={(choice) => {
-            void run(api.setLink({ from: from.id, to: to.id, ...choice }));
-            back();
-          }}
+          onCancel={() => back(sheet)}
+          onAnswer={(choice) =>
+            // Stays open, with the reason, when it didn't work.
+            void run(api.setLink({ from: from.id, to: to.id, ...choice })).then(
+              (done) => done && back(sheet)
+            )
+          }
         />
       ),
     };
@@ -175,12 +186,9 @@ export function CallDevices({
     const content = describe(sheet);
     return content ? [{ sheet, ...content }] : [];
   });
-  function back() {
-    setSheets(open.slice(0, -1).map((item) => item.sheet));
-    const opener = openers.current[open.length - 1];
-    // The one before is hidden until this has been drawn.
-    if (open.length > 1)
-      requestAnimationFrame(() => opener instanceof HTMLElement && opener.focus());
+  function back(from = open.at(-1)?.sheet) {
+    clear();
+    setSheets((all) => all.filter((sheet) => sheet !== from));
   }
   // Stays filled in while it fades out.
   const last = useRef(open);
@@ -188,9 +196,16 @@ export function CallDevices({
   const shown = last.current;
   const top = shown.at(-1);
   const depth = open.length;
-  // The dialog looks after the first one's focus; the rest open inside it.
+  // The dialog looks after the first one's focus; the rest open and close inside it.
+  const wasDeep = useRef(0);
   useEffect(() => {
-    if (depth < 2) return;
+    const closed = depth < wasDeep.current;
+    wasDeep.current = depth;
+    if (closed && depth) {
+      const opener = openers.current[depth];
+      if (opener instanceof HTMLElement) opener.focus();
+    }
+    if (closed || depth < 2) return;
     const layer = body.current?.lastElementChild;
     if (layer?.contains(document.activeElement)) return;
     layer?.querySelector<HTMLElement>("input:checked, button")?.focus();
@@ -243,6 +258,14 @@ export function CallDevices({
           {error || message}
         </p>
       )}
+      {stale && (
+        <p role="alert" className="cd-alert">
+          {stale}{" "}
+          <button type="button" className="underline" onClick={() => setTries(tries + 1)}>
+            {t("callSync.phone.tryAgain")}
+          </button>
+        </p>
+      )}
       <div className="cd-body">
         {width > 0 &&
           (view === "table" ? (
@@ -273,7 +296,7 @@ export function CallDevices({
         >
           <div className="flex flex-col gap-1 pr-8">
             {shown.length > 1 && (
-              <button type="button" className="cd-back self-start" onClick={back}>
+              <button type="button" className="cd-back self-start" onClick={() => back()}>
                 <ChevronLeft className="size-4 shrink-0" aria-hidden="true" />
                 {shown.at(-2)?.title}
               </button>
@@ -283,6 +306,11 @@ export function CallDevices({
               <DialogDescription className="cd-quiet">{top.about}</DialogDescription>
             )}
           </div>
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
           <div ref={body}>
             {shown.map((item, index) => (
               <div

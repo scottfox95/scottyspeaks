@@ -45,6 +45,7 @@ class SyncCalls {
         sendTo: item.sendTo,
         received: item.received === true,
         fromWork: item.fromWork === true,
+        recordedHere: item.recordedHere === true,
         audio,
         keys: audio.map(entryKey).sort(),
         blank: isBlank(document) && !audio.length,

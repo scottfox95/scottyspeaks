@@ -169,10 +169,22 @@ class SyncHub {
   cut(ids) {
     for (const [socket, owner] of this.connected) if (ids.includes(owner)) socket.destroy();
   }
+  // Copies made before their Mac was marked as a work Mac don't say so. The hub
+  // remembers it for them, also once that Mac is relabelled or removed.
+  rememberAtWork(from) {
+    const known = (this.files.state.atWork ||= {});
+    const more = Object.entries(this.relay.entries).filter(
+      ([id, entry]) => entry.origin === from && known[id] !== true
+    );
+    if (!more.length) return;
+    for (const [id] of more) known[id] = true;
+    this.files.saveState();
+  }
   // A Mac says whose it is with every check. What a work Mac was sending without
   // anyone having been told that every call goes, stops until someone is.
   setWork(device, work) {
     if (device === this.self) return;
+    if (work) this.rememberAtWork(device.id);
     const untold = work
       ? this.files.links.filter((link) => link.from === device.id && !link.work)
       : [];
@@ -193,7 +205,8 @@ class SyncHub {
     const sender = this.relay.device(from);
     if (sender?.kind !== "mac" || !this.relay.device(to) || from === to)
       throw new Error("Invalid devices");
-    if (on === true && sender.work === true && told !== true)
+    // A Mac that hasn't said yet counts as a work Mac.
+    if (on === true && from !== HUB && sender.work !== false && told !== true)
       throw new Error("callSync.errors.workLink");
     this.files.links = this.files.links.filter((link) => link.from !== from || link.to !== to);
     if (on === true)
@@ -403,7 +416,10 @@ class SyncHub {
     // sharingRule.js refuses work Macs' calls; a copy made before its Mac was
     // marked as one may not know yet.
     const entry = Object.hasOwn(this.relay.entries, id) ? this.relay.entries[id] : undefined;
-    const atWork = this.relay.device(entry?.origin)?.work || (device.work && body.received !== true);
+    const atWork =
+      this.files.state.atWork?.[id] === true ||
+      this.relay.device(entry?.origin)?.work ||
+      (device.work && body.received !== true);
     if (atWork || this.relay.takenBack(id, device.id, body.received === true))
       throw new HttpError(403, "takenBack");
     const saved = (this.files.state.echadSaved ||= {});

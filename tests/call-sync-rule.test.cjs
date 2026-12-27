@@ -63,6 +63,8 @@ test("nothing recorded on a work Mac can go to Echad, wherever the copy is", () 
     assert.equal(forEchad({ received: true }, { ...own, workMac }), "received");
   }
   assert.equal(forEchad({ received: true, fromWork: true }, own), "work");
+  // Trimming away what was recorded here doesn't change where it came from.
+  assert.equal(forEchad({ received: true, recordedHere: true }, work), "work");
   const relabelled = { ...own, workUntil: "2026-12-20T10:00:01.000Z" };
   assert.equal(forEchad({}, relabelled), "work");
   assert.equal(forEchad({ createdAt: "2026-12-20T10:00:02.000Z" }, relabelled), "own");

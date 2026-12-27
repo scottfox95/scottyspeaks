@@ -14,18 +14,25 @@ const SHARING = ["mine", "keep"];
 
 const kept = (call) =>
   call.sharing !== undefined && call.sharing !== null && call.sharing !== "mine";
+// call.recordedHere is kept by the store, so trimming the audio away changes nothing.
 const recordedHere = (call) =>
-  call.received !== true || (call.audio || []).some((entry) => entry.synced !== true);
+  call.received !== true ||
+  call.recordedHere === true ||
+  (call.audio || []).some((entry) => entry.synced !== true);
 // A missing or unreadable date counts as before.
 const before = (call, date) => !!date && !(Date.parse(call.createdAt) >= Date.parse(date));
 
+// Whether a call stays on this Mac, sync on or off: kept, or recorded while this
+// Mac still promised to ask first and never answered.
+const staysHere = (call, config) =>
+  kept(call) ||
+  (call.sharing !== "mine" && recordedHere(call) && before(call, config?.askedUntil));
+
 function sharingDecision(call, config) {
   const stays = (reason) => ({ send: false, reason });
-  if (kept(call)) return stays("keep");
+  if (staysHere(call, config)) return stays("keep");
   if (!config || config.mode === "off" || config.on !== true) return stays("off");
   if (call.sharing === "mine") return { send: true, reason: "mine" };
-  // Recorded while this Mac still promised to ask first, and never answered.
-  if (recordedHere(call) && before(call, config.askedUntil)) return stays("keep");
   return { send: true, reason: call.received === true ? "received" : "own" };
 }
 
@@ -44,4 +51,4 @@ function echadDecision(call, config) {
   return decision.send && recordedAtWork(call, config) ? { send: false, reason: "work" } : decision;
 }
 
-module.exports = { sharingDecision, echadDecision, recordedAtWork, isWorkMac, kept, SHARING };
+module.exports = { sharingDecision, echadDecision, recordedAtWork, isWorkMac, staysHere, SHARING };

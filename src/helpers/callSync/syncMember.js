@@ -22,7 +22,7 @@ const {
 } = require("./callDocument");
 const { cleanManifest, sha256File, entryKey } = require("./audioCopies");
 const { linked } = require("./links");
-const { isWorkMac, kept } = require("./sharingRule");
+const { isWorkMac, staysHere } = require("./sharingRule");
 const { toGift, textPrint } = require("./echadFile");
 const { isTailnetAddress, tailnetAddress } = require("./tailnet");
 
@@ -238,7 +238,8 @@ class SyncMember {
   // Whether this Mac takes updates for a call. Calls deleted here, or marked
   // to stay on this Mac, are left exactly as they are.
   refuses(id) {
-    return !!this.files.state.deleted[id] || kept(this.calls.summary(id) || {});
+    const call = this.calls.summary(id);
+    return !!this.files.state.deleted[id] || (!!call && staysHere(call, this.files.config));
   }
   takes(id) {
     if (this.refuses(id)) return false;

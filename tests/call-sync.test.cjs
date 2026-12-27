@@ -539,6 +539,63 @@ test("a link from a work Mac counts only once someone was told that every call g
   assert.ok(has(hub, after));
 });
 
+test("a Mac paired before it could say whose it is needs the notice too", async (t) => {
+  const hub = await makeHub(t);
+  const laptop = makeMac(t, "MacBook");
+  await join(laptop, hub, { links: "none" });
+  const device = hub.service.files.devices.find(({ id }) => id === laptop.id);
+  delete device.work;
+  assert.throws(() => link(hub, laptop, hub, { told: false }), /workLink/);
+  link(hub, laptop, hub);
+  // The hub itself is never a work Mac.
+  link(hub, hub, laptop, { told: false });
+  assert.equal(hub.service.files.links.length, 2);
+});
+
+test("a copy stays out of Echad's reach after its Mac was a work Mac for a while", async (t) => {
+  const hub = await makeHub(t);
+  const laptop = makeMac(t, "MacBook");
+  await join(laptop, hub);
+  const folder = path.join(hub.root, "echad");
+  fs.mkdirSync(folder);
+  hub.service.setEchadFolder(folder);
+  const call = laptop.addCall({ title: "Copied first", notes: "Words" });
+  const free = hub.addCall({ title: "The hub's own", notes: "Words" });
+  await settle(laptop, hub);
+  assert.ok(has(hub, call));
+  // Nothing is sent again, so the copy itself never hears of it.
+  link(hub, laptop, hub, { on: false });
+  laptop.service.setWorkMac({ workMac: true });
+  await settle(laptop, hub);
+  laptop.service.setWorkMac({ workMac: false });
+  await settle(laptop, hub);
+  assert.equal(hub.store.get(call.id).fromWork, undefined);
+  const { member } = hub.service;
+  const refused = () => assert.rejects(member.give(call.id, member.gift(call.id)));
+  await refused();
+  hub.service.removeDevice(laptop.id);
+  await refused();
+  await member.give(free.id, member.gift(free.id));
+  assert.equal(fs.readdirSync(folder).length, 1);
+});
+
+test("trimming away what a work Mac recorded into a call doesn't free it for Echad", async (t) => {
+  const hub = await makeHub(t);
+  const laptop = makeMac(t, "Work laptop");
+  await join(laptop, hub, { workMac: true });
+  const shared = hub.addCall({ title: "Studio call", notes: "Words" });
+  await settle(hub, laptop);
+  const { calls } = laptop.service;
+  assert.equal(calls.whyNotEchad(shared.id), null);
+  const before = laptop.store.get(shared.id).audio;
+  const take = { file: "take-x/system.caf", source: "system", offset: 2 };
+  laptop.store.update(shared.id, { audio: [...before, take] });
+  laptop.store.update(shared.id, { audio: before, notes: "What was said at work" });
+  assert.equal(calls.whyNotEchad(shared.id), "work");
+  await settle(laptop, hub);
+  assert.equal(hub.store.get(shared.id).fromWork, true);
+});
+
 test("a kept call and one answered as work's never leave, by any path", async (t) => {
   const undo = { service: { undoMs: 5 } };
   const hub = await makeHub(t, "Studio", undo);
@@ -624,6 +681,9 @@ test("updating a work Mac releases nothing it was still asking about", async (t)
   await laptop.restart();
   await settle(laptop, hub);
   assert.ok(!has(hub, unanswered));
+  // Like any kept call, it takes no changes from elsewhere either.
+  assert.ok(laptop.service.member.refuses(unanswered.id));
+  assert.ok(!laptop.service.member.refuses(later.id));
   // Sharing it is still one tap.
   laptop.service.setSharing(unanswered.id, "mine");
   await settle(laptop, hub);
