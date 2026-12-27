@@ -1,0 +1,635 @@
+<!doctype html>
+<!-- Mock-up only, made-up calls. Five ways to show which calls are on which device. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#faf8f5">
+<meta name="robots" content="noindex">
+<title>Which calls are on which device</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #faf8f5; --surface: #fff; --n-100: #f0ede8; --n-200: #e8e4de; --n-300: #d5cfc7;
+  --muted: #6b6560; --ink: #1a1a1a;
+  --amber-ink: #82480a; --amber-soft: #fcf0dd; --amber-line: #ecd3a8;
+  --green-ink: #2c6140;
+  --ring: 0 0 0 1px rgb(60 48 32 / .09), 0 1px 2px rgb(60 48 32 / .05), 0 2px 7px rgb(60 48 32 / .035);
+  --focus: 0 0 0 2px #fff, 0 0 0 4px rgb(26 26 26 / .6);
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+  --serif: ui-serif, "New York", Georgia, serif;
+}
+* { box-sizing: border-box; margin: 0; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  background: var(--bg); color: var(--ink); min-height: 100dvh;
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+  font-variant-numeric: tabular-nums; padding-bottom: 120px;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+button:focus-visible, [tabindex]:focus-visible { outline: none; box-shadow: var(--focus); }
+svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+ul { list-style: none; padding: 0; }
+h1, h2, h3 { font-style: normal; text-wrap: balance; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.muted { color: var(--muted); }
+.small { font-size: 12.5px; }
+
+header.wrap { padding-top: 28px; }
+h1 { font: 400 30px/1.15 var(--serif); letter-spacing: -.02em; }
+header p { color: var(--muted); max-width: 62ch; margin-top: 6px; }
+
+.picker { position: sticky; top: 0; z-index: 5; background: rgb(250 248 245 / .94); margin-top: 14px; padding: 10px 0; box-shadow: 0 1px 0 var(--n-200); }
+.picker .in { display: flex; gap: 3px; padding: 3px; background: var(--n-100); border-radius: 11px; }
+.picker button { flex: 1 1 auto; min-height: 38px; border-radius: 8px; padding: 0 12px; color: var(--muted); font-weight: 500; white-space: nowrap; }
+.picker button[aria-current=true] { background: var(--surface); color: var(--ink); box-shadow: var(--ring); }
+
+.intro { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px 24px; flex-wrap: wrap; margin: 26px 0 18px; }
+.intro > div:first-child { flex: 1 1 420px; }
+h2 { font: 400 22px/1.25 var(--serif); letter-spacing: -.012em; }
+.intro p { max-width: 65ch; margin-top: 3px; color: var(--muted); }
+.tools { display: flex; gap: 8px; }
+.btn { min-height: 36px; padding: 0 14px; border-radius: 8px; background: var(--surface); box-shadow: var(--ring); font-weight: 500; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.btn:active, .chip:active, .token:active { transform: scale(.97); }
+.btn.quiet { background: none; box-shadow: none; }
+.btn, .chip, .token, .sw i, .sw i::after, .node { transition: background-color .14s ease, color .14s ease, transform .14s var(--ease-out), box-shadow .14s ease; }
+
+.card { background: var(--surface); border-radius: 12px; box-shadow: var(--ring); }
+.tag { font-size: 12px; line-height: 1.35; font-weight: 500; color: var(--muted); display: inline-flex; gap: 4px; align-items: center; }
+.tag svg { width: 13px; height: 13px; }
+.tag.wait, .tag.ask { color: var(--amber-ink); }
+
+/* One call, the same everywhere */
+.call { padding: 9px 0; border-top: 1px solid var(--n-100); }
+.call:first-child { border-top: 0; }
+.call b { font-weight: 550; display: block; overflow-wrap: anywhere; line-height: 1.35; }
+.call .meta { display: flex; flex-wrap: wrap; gap: 0 8px; color: var(--muted); font-size: 12px; margin-top: 1px; }
+.call.wait b, .call.old b { color: var(--muted); }
+
+/* Switch */
+.sw { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; text-align: left; border-radius: 8px; }
+.sw i { width: 36px; height: 22px; border-radius: 99px; background: #8f877e; position: relative; flex-shrink: 0; }
+.sw i::after { content: ""; position: absolute; width: 18px; height: 18px; left: 2px; top: 2px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .2); }
+.sw[aria-checked=true] i { background: var(--ink); }
+.sw[aria-checked=true] i::after { transform: translateX(14px); }
+.sw span { font-weight: 500; }
+
+.dev { display: flex; align-items: center; gap: 8px; font-weight: 600; min-width: 0; }
+.dev small { font-weight: 400; font-size: 12px; color: var(--muted); }
+
+/* Today */
+.today { max-width: 700px; }
+.today li { padding: 14px 0; border-top: 1px solid var(--n-200); }
+.today li:first-child { border-top: 0; }
+.today .line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 9px 0 6px 24px; }
+.today .rec { margin-left: 24px; }
+.chip { min-height: 34px; padding: 0 13px; border-radius: 99px; display: inline-flex; align-items: center; gap: 6px; color: var(--muted); box-shadow: inset 0 0 0 1px var(--n-300); }
+.chip[aria-pressed=true] { background: var(--ink); color: #fff; box-shadow: none; }
+
+/* 1 Side by side */
+@media (min-width: 821px) { .jump.jump { display: none; } }
+.shelves { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.shelf { padding: 14px 16px 10px; }
+.shelf .count { color: var(--muted); font-size: 12.5px; margin: 1px 0 10px 24px; }
+.shelf section { border-top: 1px solid var(--n-200); padding: 4px 0 6px; }
+.shelf section > h4 { font-size: 13px; font-weight: 550; min-height: 38px; display: flex; align-items: center; }
+.shelf .callbtn { display: block; width: calc(100% + 16px); margin: 0 -8px; padding: 0 8px; border-radius: 8px; text-align: left; }
+.shelf li + li .call { border-top: 1px solid var(--n-100); }
+.callbtn[aria-pressed=true] { background: var(--n-100); box-shadow: inset 0 0 0 1.5px var(--ink); }
+
+/* 2 Map */
+.mapgrid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr); gap: 20px; align-items: start; }
+.map { position: relative; height: 470px; }
+.map > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.node { position: absolute; transform: translate(-50%, -50%); width: 132px; min-height: 66px; padding: 9px 8px; border-radius: 12px; background: var(--surface); box-shadow: var(--ring); text-align: center; display: flex; flex-direction: column; align-items: center; line-height: 1.3; }
+.node b { font-weight: 600; } .node span { font-size: 12px; color: var(--muted); }
+.node[aria-pressed=true] { background: var(--ink); color: #fff; }
+.node[aria-pressed=true] span { color: #d8d2ca; }
+.edge { position: absolute; transform: translate(-50%, -50%); width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; }
+.edge span { min-width: 30px; height: 30px; padding: 0 8px; border-radius: 99px; display: grid; place-items: center; font-weight: 600; font-size: 13px; background: var(--ink); color: #fff; }
+.edge[aria-checked=false] span { background: var(--bg); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--n-300); font-weight: 500; }
+.edge span { white-space: nowrap; }
+.edge span.w { background: var(--amber-soft); color: var(--amber-ink); box-shadow: inset 0 0 0 1px var(--amber-line); }
+.node span.w { color: var(--amber-ink); font-weight: 550; } .node[aria-pressed=true] span.w { color: #f3cf94; }
+.panel { padding: 16px 18px 8px; }
+.panel h3 { font-size: 14px; font-weight: 600; }
+.panel ul { margin-top: 6px; }
+
+/* 3 Grid */
+.grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.grid th { text-align: left; font-weight: 600; vertical-align: bottom; padding: 0 12px 10px; }
+.grid thead th:first-child { width: 124px; padding-left: 0; font-weight: 400; color: var(--muted); font-size: 12.5px; }
+.grid tbody th { vertical-align: middle; padding: 0 12px 0 0; }
+.grid td { vertical-align: middle; padding: 8px 12px; height: 72px; border: 1px solid var(--n-200); background: var(--surface); line-height: 1.3; }
+.grid td.own { background: var(--n-100); }
+.grid td b { font-weight: 550; }
+.grid small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+.grid small.w { color: var(--amber-ink); font-weight: 500; }
+.grid td.pick { box-shadow: inset 2px 0 var(--ink), inset -2px 0 var(--ink); }
+.grid tbody tr:last-child td.pick { box-shadow: inset 2px 0 var(--ink), inset -2px 0 var(--ink), inset 0 -2px var(--ink); }
+.colbtn { font-weight: 600; display: flex; gap: 7px; align-items: center; min-height: 40px; width: calc(100% + 24px); margin: 0 -12px -10px; padding: 0 12px; border-radius: 8px 8px 0 0; }
+.colbtn[aria-pressed=true] { background: var(--ink); color: #fff; }
+.gridlist { margin-top: 20px; max-width: 640px; }
+
+/* 4 One device */
+.seg { display: flex; gap: 3px; padding: 3px; background: var(--n-100); border-radius: 11px; max-width: 640px; }
+.seg button { flex: 1; min-height: 46px; border-radius: 8px; display: flex; align-items: center; justify-content: center; gap: 7px; font-weight: 500; color: var(--muted); }
+.seg button[aria-pressed=true] { background: var(--surface); color: var(--ink); box-shadow: var(--ring); }
+.one { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(280px, 1fr); gap: 22px 36px; margin-top: 20px; align-items: start; }
+.one .screen { padding: 16px 20px 10px; }
+.one h3 { font-size: 14px; font-weight: 600; }
+.one .from { border-top: 1px solid var(--n-200); }
+.one .from:first-of-type { margin-top: 6px; }
+.why { margin-top: 24px; }
+
+/* 5 Call by call */
+.calls > li { padding: 14px 18px; border-top: 1px solid var(--n-200); }
+.calls > li:first-child { border-top: 0; }
+.crow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 24px; align-items: center; }
+.crow b { font-weight: 600; overflow-wrap: anywhere; }
+.crow .meta { color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
+.tokens { display: grid; grid-template-columns: repeat(4, 104px); gap: 6px; }
+.token { min-height: 52px; border-radius: 10px; padding: 6px 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.25; font-size: 12.5px; font-weight: 550; text-align: center; }
+.token small { font-size: 11px; font-weight: 400; }
+.token.home { background: var(--ink); color: #fff; } .token.home small { color: #d8d2ca; }
+.token small { display: flex; align-items: center; gap: 3px; } .token small svg { width: 11px; height: 11px; stroke-width: 2; }
+.token.here, .token.old { background: var(--n-200); }
+.token.old { font-weight: 450; }
+.token.wait { background: var(--amber-soft); color: var(--amber-ink); box-shadow: inset 0 0 0 1px var(--amber-line); }
+.token.off { color: var(--muted); box-shadow: inset 0 0 0 1px var(--n-200); font-weight: 450; }
+.token.shut { color: var(--muted); font-weight: 450; }
+div.token { cursor: default; }
+.question { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--n-200); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.question p { flex: 1 1 220px; font-weight: 500; }
+
+.foot { margin-top: 26px; color: var(--muted); font-size: 12.5px; max-width: 68ch; }
+
+.toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 9; background: #26221d; color: #fff; border-radius: 12px; padding: 6px 6px 6px 16px; display: flex; align-items: center; gap: 14px; width: max-content; max-width: min(560px, calc(100vw - 24px)); box-shadow: 0 8px 24px rgb(60 48 32 / .22); transition: opacity .24s var(--ease-out), transform .24s var(--ease-out); }
+.toast[hidden] { display: none; }
+@starting-style { .toast { opacity: 0; transform: translate(-50%, 6px); } }
+.toast p { padding: 6px 0; }
+.toast button { min-height: 44px; padding: 0 14px; border-radius: 8px; font-weight: 600; background: rgb(255 255 255 / .13); }
+
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover { background: var(--n-100); }
+  .chip[aria-pressed=false]:hover, .token.off:hover { color: var(--ink); box-shadow: inset 0 0 0 1px var(--muted); }
+  .picker button:hover, .seg button:hover { color: var(--ink); }
+  .callbtn[aria-pressed=false]:hover { background: var(--bg); }
+}
+@media (max-width: 820px) {
+  body { font-size: 15px; }
+  .wrap { padding: 0 16px; }
+  h1 { font-size: 26px; }
+  .picker .num { display: none; }
+  .picker button { padding: 0 2px; min-height: 44px; font-size: 13px; }
+  .intro { margin: 20px 0 14px; }
+  .intro > div:first-child { flex-basis: 100%; }
+  header.wrap { padding-top: 18px; }
+  .btn, .chip { min-height: 44px; }
+  .today .line, .today .rec { margin-left: 0; }
+  .jump { margin-bottom: 12px; }
+  .jump button, .seg button { flex-direction: column; gap: 1px; font-size: 12.5px; min-height: 52px; padding: 4px 2px; line-height: 1.2; }
+  .shelves { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -16px; padding: 2px 16px 10px; scroll-padding: 0 16px; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .shelves::-webkit-scrollbar { display: none; }
+  .shelf { flex: 0 0 84%; scroll-snap-align: start; }
+  .mapgrid, .one { grid-template-columns: minmax(0, 1fr); }
+  .map { height: 400px; }
+  .node { width: 106px; }
+  .grid thead th { padding: 0; }
+  .grid thead th:first-child, .grid tbody th { width: 70px; font-size: 12.5px; padding: 0 4px 0 0; }
+  .grid td { padding: 6px 2px; text-align: center; height: 86px; font-size: 12.5px; }
+  .grid small { font-size: 11.5px; }
+  .grid .sw { flex-direction: column-reverse; justify-content: center; gap: 4px; min-height: 72px; text-align: center; }
+  .colbtn span { max-width: 56px; }
+  .colbtn { flex-direction: column; gap: 2px; font-size: 12px; line-height: 1.2; width: 100%; margin: 0; padding: 0; min-height: 54px; text-align: center; justify-content: center; }
+  .crow { grid-template-columns: minmax(0, 1fr); }
+  .tokens { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+  .calls > li { padding: 14px 12px; }
+  .question .btn { flex: 1 1 auto; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn, .chip, .token, .sw i, .sw i::after, .node { transition: background-color .14s ease, color .14s ease; }
+  .btn:active, .chip:active, .token:active { transform: none; }
+  .toast { transition: opacity .14s ease; }
+  @starting-style { .toast { transform: translateX(-50%); } }
+}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <h1>Which calls are on which device</h1>
+  <p>Today’s screen, then five other ways to show it, with made-up calls. Change one and the others follow.</p>
+</header>
+<nav class="picker" aria-label="Designs"><div class="wrap"><div class="in" id="picker"></div></div></nav>
+<main class="wrap" id="main"></main>
+<div class="toast" id="toast" hidden><p id="shown"></p><button data-act="undo">Undo</button></div>
+<div id="said" role="status" class="sr"></div>
+<script>
+// ---- the made-up setup, shared by every design ----------------------------
+const DEVICES = [
+  { id: "studio", name: "Studio", icon: "desktop" },
+  { id: "macbook", name: "MacBook", icon: "laptop" },
+  { id: "work", name: "Work laptop", icon: "laptop" },
+  { id: "phone", name: "iPhone", icon: "phone" },
+];
+const SENDERS = DEVICES.slice(0, 3);
+const CALLS = [
+  { id: "w1", on: "work", title: "Vendor risk review", when: "Dec 27, 9:00 AM", stays: "work" },
+  { id: "w3", on: "work", title: "Morning catch-up", when: "Dec 27, 8:30 AM", stays: "ask" },
+  { id: "s1", on: "studio", title: "Quote from the tile shop", when: "Dec 26, 4:10 PM" },
+  { id: "w2", on: "work", title: "Flight change with the airline", when: "Dec 26, 12:15 PM" },
+  { id: "m1", on: "macbook", title: "Site walk with the builder", when: "Dec 24, 11:00 AM" },
+  { id: "s2", on: "studio", title: "Podcast planning with Robin", when: "Dec 23, 3:30 PM" },
+  { id: "s3", on: "studio", title: "Birthday surprise for Sam", when: "Dec 22, 6:45 PM", stays: "keep" },
+  { id: "m2", on: "macbook", title: "School fundraiser", when: "Dec 21, 10:00 AM" },
+];
+const fresh = () => ({
+  links: ["studio>macbook", "studio>phone", "macbook>studio", "macbook>phone", "work>studio"],
+  only: {}, // call -> its own list of devices, instead of the links
+  copies: ["s1>phone", "s2>macbook", "s2>phone", "m1>studio", "m1>phone", "m2>studio", "m2>phone", "w2>studio"],
+  asleep: true, // the MacBook
+});
+let S = fresh();
+const ui = { view: 0, map: "studio", grid: "macbook", one: "macbook", shelf: "studio", lit: null, ask: null };
+
+const D = (id) => DEVICES.find((d) => d.id === id);
+const linked = (a, b) => S.links.includes(`${a}>${b}`);
+const sent = (c, to) => !c.stays && c.on !== to && (S.only[c.id] ? S.only[c.id].includes(to) : linked(c.on, to));
+const copied = (c, to) => S.copies.includes(`${c.id}>${to}`);
+// home, here, wait, old (a copy that gets no more changes) or null
+function at(c, to) {
+  if (c.on === to) return "home";
+  if (copied(c, to)) return sent(c, to) ? "here" : "old";
+  return sent(c, to) ? "wait" : null;
+}
+const awake = (id) => id !== "macbook" || !S.asleep;
+// What the real sync would do next, all at once.
+function settle() {
+  for (const c of CALLS) {
+    // A choice that matches the switches again is no longer a choice.
+    if (S.only[c.id] && DEVICES.every((d) => !apart(c, d.id))) delete S.only[c.id];
+    for (const { id: to } of DEVICES) {
+      const key = `${c.id}>${to}`;
+      // The Studio can pass on what it holds while the recording Mac sleeps.
+      const reachable = awake(c.on) || copied(c, "studio") || copied(c, "phone");
+      if (sent(c, to) && awake(to) && reachable && !copied(c, to)) S.copies.push(key);
+      if (!sent(c, to) && to === "phone") S.copies = S.copies.filter((k) => k !== key);
+    }
+  }
+}
+const on = (id, kinds = ["home", "here", "old", "wait"]) => CALLS.filter((c) => kinds.includes(at(c, id)));
+const plural = (n, word = "call") => `${n} ${word}${n === 1 ? "" : "s"}`;
+const list = (names) => new Intl.ListFormat("en").format(names);
+
+// ---- changes, with undo ----------------------------------------------------
+let undo = null, timer;
+function change(work, say) {
+  const before = structuredClone(S);
+  work();
+  settle();
+  undo = before;
+  render();
+  toast(say(before));
+}
+function counts(state, from, to) {
+  const now = S; S = state;
+  const r = { here: 0, old: 0, wait: 0 };
+  for (const c of CALLS) if (c.on === from && r[at(c, to)] !== undefined) r[at(c, to)]++;
+  S = now;
+  return r;
+}
+function describe(from, to) {
+  const a = D(from).name, b = D(to).name;
+  return (before) => {
+    const was = counts(before, from, to), is = counts(S, from, to);
+    if (linked(from, to)) {
+      const parts = [`${a} now sends to ${b}.`];
+      if (is.here > was.here) parts.push(`${plural(is.here)} on ${b}.`);
+      if (is.wait) parts.push(`${plural(is.wait)} waiting for the MacBook to wake up.`);
+      return parts.join(" ");
+    }
+    const parts = [`${a} stopped sending to ${b}.`];
+    if (to === "phone" && was.here) parts.push(`${plural(was.here)} gone from the phone.`);
+    else if (is.old) parts.push(`${b} keeps the ${is.old === 1 ? "copy" : `${is.old} copies`} it has.`);
+    if (was.wait) parts.push(`${plural(was.wait)} no longer waiting.`);
+    return parts.join(" ");
+  };
+}
+function setLink(from, to, live) {
+  S.links = S.links.filter((k) => k !== `${from}>${to}`);
+  if (live) S.links.push(`${from}>${to}`);
+}
+// A call with its own choice keeps it when a switch changes, as in the app.
+const toggleLink = (from, to) =>
+  change(() => setLink(from, to, !linked(from, to)), (before) => {
+    const own = CALLS.filter((c) => c.on === from && apart(c, to)).length;
+    return describe(from, to)(before) + (own ? ` ${plural(own)} with ${own === 1 ? "its" : "their"} own choice didn’t change.` : "");
+  });
+// Whether this call goes against the switch, by its own choice.
+const apart = (c, to) => !!S.only[c.id] && c.on !== to && sent(c, to) !== linked(c.on, to);
+let from = null; // what was focused when the message came
+const toast = (text) => {
+  const el = document.getElementById("toast");
+  from = document.activeElement?.dataset?.key;
+  document.getElementById("said").textContent = document.getElementById("shown").textContent = text;
+  el.querySelector("button").hidden = !undo;
+  el.hidden = false;
+  hold(false);
+};
+const hold = (still) => {
+  clearTimeout(timer);
+  if (!still) timer = setTimeout(closeToast, 7000);
+};
+const refocus = (key) => key && document.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+function closeToast() {
+  const el = document.getElementById("toast");
+  const inside = el.contains(document.activeElement);
+  el.hidden = true;
+  if (inside) refocus(from);
+}
+
+// ---- pieces ----------------------------------------------------------------
+const PATHS = {
+  desktop: '<rect x="2" y="3" width="12" height="8" rx="1.5"/><path d="M8 11v2.5M5.5 13.5h5"/>',
+  laptop: '<rect x="3" y="3.5" width="10" height="7" rx="1.2"/><path d="M1.5 12.5h13"/>',
+  phone: '<rect x="4.5" y="1.5" width="7" height="13" rx="1.6"/><path d="M7.3 12.4h1.4"/>',
+  check: '<path d="M3.5 8.5l3 3 6-7"/>',
+  clock: '<circle cx="8" cy="8" r="5.6"/><path d="M8 5v3.2l2 1.3"/>',
+  lock: '<rect x="3.5" y="7" width="9" height="6.5" rx="1.4"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2"/>',
+  moon: '<path d="M13 9.6A5.6 5.6 0 016.4 3 5.6 5.6 0 1013 9.6z"/>',
+};
+const icon = (name) => `<svg class="i" viewBox="0 0 16 16" aria-hidden="true">${PATHS[name]}</svg>`;
+const STAYS = {
+  keep: ["lock", "Kept on this Mac"],
+  work: ["lock", "Aravo call, stays here"],
+  ask: ["ask", "Aravo or mine? Stays until answered"],
+};
+const tag = (c, to) => state(c, to) + (at(c, to) && apart(c, to) ? ' <span class="tag">Chosen for this call</span>' : "");
+function state(c, to) {
+  const s = at(c, to);
+  if (s === "wait")
+    return `<span class="tag wait">${icon("clock")}${awake(to) ? `Waiting for ${D(c.on).name}` : "Waiting, MacBook asleep"}</span>`;
+  if (s === "old") return '<span class="tag">Copy stays, no more changes</span>';
+  if (s === "home" && c.stays) {
+    const [kind, text] = STAYS[c.stays];
+    return `<span class="tag ${kind}">${icon(kind === "ask" ? "clock" : "lock")}${text}</span>`;
+  }
+  return "";
+}
+const callHtml = (c, to, from = true) =>
+  `<div class="call ${at(c, to)}"><b>${c.title}</b><div class="meta"><span>${c.when}${
+    from ? ` · ${c.on === to ? "recorded here" : `from ${D(c.on).name}`}` : ""
+  }</span>${tag(c, to)}</div></div>`;
+const callList = (calls, to, from) =>
+  calls.length
+    ? `<ul>${calls.map((c) => `<li>${callHtml(c, to, from)}</li>`).join("")}</ul>`
+    : '<p class="muted small" style="padding:10px 0">No calls here.</p>';
+const sw = (from, to, label, extra = "") =>
+  `<button class="sw" role="switch" aria-checked="${linked(from, to)}" aria-label="${D(from).name} sends to ${D(to).name}" data-act="link" data-from="${from}" data-to="${to}" data-key="${from}>${to}"><span>${label}</span><i></i>${extra}</button>`;
+const sleeping = (id) => (awake(id) ? "" : `<small>${icon("moon").replace('class="i"', 'class="i" style="width:12px;height:12px;vertical-align:-2px"')} asleep</small>`);
+const summary = (id) => {
+  const ready = on(id, ["home", "here", "old"]).length, wait = on(id, ["wait"]).length;
+  return `${plural(ready)}${wait ? `, ${wait} waiting` : ""}`;
+};
+const others = (id) => SENDERS.filter((d) => d.id !== id);
+
+// ---- the designs -----------------------------------------------------------
+const VIEWS = [
+  { name: "Today", title: "Today’s screen", text: "Each device, and what it sends to. It shows the rules but not the calls.", html: today },
+  { name: "Columns", title: "1. Columns", text: "Every device is a column holding the calls you’d see on it. The switches sit where the calls arrive. Tap a call to find it on the other devices.", html: shelves },
+  { name: "Map", title: "2. Map", text: "Tap a device to see its calls and its arrows. Tap the number or plus on an arrow to stop or start sending.", html: map },
+  { name: "Grid", title: "3. Grid", text: "Every switch in one small table: recorded on the left, sent to across the top. Tap a device at the top to list its calls.", html: grid },
+  { name: "Device", title: "4. One device at a time", text: "Pick a device and see its calls, then what’s missing from it and why.", html: one },
+  { name: "Calls", title: "5. Call by call", text: "Start from a call and see every device it’s on. Tap a device to change that one call, or every call like it.", html: byCall },
+];
+function today() {
+  return `<ul class="today">${DEVICES.map((d) => {
+    const from = SENDERS.filter((s) => linked(s.id, d.id)).map((s) => s.name);
+    const chips = DEVICES.filter((o) => o.id !== d.id)
+      .map((o) => `<button class="chip" aria-pressed="${linked(d.id, o.id)}" aria-label="${d.name} sends to ${o.name}" data-act="link" data-from="${d.id}" data-to="${o.id}" data-key="${d.id}>${o.id}">${linked(d.id, o.id) ? icon("check") : ""}${o.name}</button>`)
+      .join("");
+    return `<li><div class="dev">${icon(d.icon)}${d.name}${d.id === "studio" ? " (this Mac)" : ""}</div>${
+      d.id === "phone" ? "" : `<div class="line"><span class="muted small">Sends to</span>${chips}</div>`
+    }<p class="rec muted small">${from.length ? `Receives from ${list(from)}` : "Receives nothing"}${d.id === "phone" ? " · Phones only receive" : ""}</p></li>`;
+  }).join("")}</ul>`;
+}
+// How many calls are on it or, with a call picked, whether that one is.
+function jumpNote(id) {
+  const lit = ui.lit && at(CALLS.find((c) => c.id === ui.lit), id);
+  if (ui.lit) return lit === "wait" ? '<span class="tag wait">Waiting</span>' : lit ? `<span class="tag" style="color:var(--ink)">${icon("check")}Here</span>` : '<span class="tag">Not here</span>';
+  const wait = on(id, ["wait"]).length;
+  return `<span class="small">${on(id, ["home", "here", "old"]).length}${wait ? ` + ${wait}` : ""}</span>`;
+}
+function shelves() {
+  const jump = `<div class="seg jump">${DEVICES.map((d) => `<button data-act="shelf" data-id="${d.id}" data-key="j${d.id}" aria-pressed="${ui.shelf === d.id}">${d.name}${jumpNote(d.id)}</button>`).join("")}</div>`;
+  const button = (c, to) =>
+    `<li><button class="callbtn" data-act="lit" data-id="${c.id}" data-key="${c.id}@${to}" aria-pressed="${ui.lit === c.id}">${callHtml(c, to, false)}</button></li>`;
+  return `${jump}<div class="shelves" data-scroll>${DEVICES.map((d) => {
+    const own = on(d.id, ["home"]);
+    return `<div class="card shelf" data-shelf="${d.id}"><h3 class="dev" style="font-size:15px">${icon(d.icon)}${d.name} ${sleeping(d.id)}</h3><p class="count">${summary(d.id)}</p>${
+      own.length ? `<section><h4>Recorded here</h4><ul>${own.map((c) => button(c, d.id)).join("")}</ul></section>` : ""
+    }${others(d.id)
+      .map((s) => {
+        const calls = on(d.id, ["here", "old", "wait"]).filter((c) => c.on === s.id);
+        return `<section>${sw(s.id, d.id, `From ${s.name}`)}${calls.length ? `<ul>${calls.map((c) => button(c, d.id)).join("")}</ul>` : ""}</section>`;
+      })
+      .join("")}</div>`;
+  }).join("")}</div>`;
+}
+const SPOTS = { studio: [50, 10], macbook: [16, 50], work: [84, 50], phone: [50, 90] };
+function map() {
+  const d = D(ui.map);
+  return `<div class="mapgrid"><div class="map" id="map"></div><div class="card panel"><h3>On ${d.name}: ${summary(d.id)}</h3>${callList(on(d.id), d.id)}</div></div>`;
+}
+function drawMap() {
+  const box = document.getElementById("map");
+  if (!box) return;
+  const { clientWidth: w, clientHeight: h } = box;
+  const half = [w < 480 ? 58 : 72, 42];
+  const spot = (id) => [(SPOTS[id][0] * w) / 100, (SPOTS[id][1] * h) / 100];
+  let lines = "", buttons = "";
+  for (const a of SENDERS)
+    for (const b of DEVICES) {
+      if (a === b) continue;
+      // The phone sends nothing, so picking it puts the switches on what comes in.
+      const live = linked(a.id, b.id), mine = ui.map === a.id || (ui.map === "phone" && b.id === "phone");
+      if (!live && !mine) continue;
+      const [x1, y1] = spot(a.id), [x2, y2] = spot(b.id);
+      const len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+      // Bow each direction to its own side, so two-way pairs stay apart.
+      // Nothing comes back from the phone, so Studio to phone runs straight.
+      const bow = a.id === "studio" && b.id === "phone" ? 0 : 44, cx = (x1 + x2) / 2 - uy * bow, cy = (y1 + y2) / 2 + ux * bow;
+      const edge = (x, y) => {
+        const dx = cx - x, dy = cy - y;
+        const k = Math.min(half[0] / Math.abs(dx || 1e-6), half[1] / Math.abs(dy || 1e-6));
+        return [x + dx * k, y + dy * k];
+      };
+      const [sx, sy] = edge(x1, y1), [ex, ey] = edge(x2, y2);
+      const into = ui.map === b.id;
+      const colour = !live ? "#b9b1a7" : mine || into ? "#1a1a1a" : "#b9b1a7";
+      lines += `<path d="M${sx} ${sy}Q${cx} ${cy} ${ex} ${ey}" fill="none" stroke="${colour}" stroke-width="${live && (mine || into) ? 1.8 : 1.3}" ${live ? `marker-end="url(#${colour === "#1a1a1a" ? "dark" : "light"})"` : 'stroke-dasharray="3 5"'}/>`;
+      if (mine) {
+        const n = CALLS.filter((c) => c.on === a.id && sent(c, b.id)).length;
+        const waits = CALLS.filter((c) => c.on === a.id && at(c, b.id) === "wait").length;
+        // Between the two laptops it sits near the sender, clear of the middle line.
+        const t = a.id !== "studio" && ["macbook", "work"].includes(b.id) ? 0.24 : 0.5;
+        const along = (p, q, r) => (1 - t) ** 2 * p + 2 * t * (1 - t) * q + t * t * r;
+        const mx = along(sx, cx, ex), my = along(sy, cy, ey);
+        buttons += `<button class="edge" role="switch" aria-checked="${live}" aria-label="${a.name} sends to ${b.name}${live ? `, ${plural(n)}` : ""}" style="left:${mx}px;top:${my}px" data-act="link" data-from="${a.id}" data-to="${b.id}" data-key="${a.id}>${b.id}"><span${waits ? ' class="w"' : ""}>${!live ? "+" : waits === n && n ? `${n} waiting` : waits ? `${n - waits} + ${waits} waiting` : n}</span></button>`;
+      }
+    }
+  const marker = (id, fill) => `<marker id="${id}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z" fill="${fill}"/></marker>`;
+  const nodes = DEVICES.map((d) => `<button class="node" style="left:${SPOTS[d.id][0]}%;top:${SPOTS[d.id][1]}%" aria-pressed="${ui.map === d.id}" data-act="map" data-id="${d.id}" data-key="n${d.id}">${icon(d.icon)}<b>${d.name}</b><span>${plural(on(d.id, ["home", "here", "old"]).length)}${awake(d.id) ? "" : ", asleep"}</span>${on(d.id, ["wait"]).length ? `<span class="w">${on(d.id, ["wait"]).length} waiting</span>` : ""}</button>`).join("");
+  box.innerHTML = `<svg aria-hidden="true"><defs>${marker("dark", "#1a1a1a")}${marker("light", "#b9b1a7")}</defs>${lines}</svg>${nodes}${buttons}`;
+}
+function grid() {
+  const cell = (s, d) => {
+    const calls = CALLS.filter((c) => c.on === s.id && at(c, d.id));
+    const waits = calls.filter((c) => at(c, d.id) === "wait").length;
+    const pick = ui.grid === d.id ? " pick" : "";
+    if (s === d) {
+      const stay = calls.filter((c) => c.stays).length;
+      return `<td class="own${pick}"><b>${calls.length} recorded</b>${stay ? `<small>${stay} ${stay === 1 ? "stays" : "stay"} here</small>` : ""}</td>`;
+    }
+    const there = calls.length - waits;
+    const n = `${there ? plural(there) : waits ? "" : "None"}${waits ? `<small class="w">${waits} waiting</small>` : ""}`;
+    return `<td class="${pick}">${sw(s.id, d.id, n)}</td>`;
+  };
+  const d = D(ui.grid);
+  return `<table class="grid"><thead><tr><th scope="col">Recorded on</th>${DEVICES.map((x) => `<th scope="col"><button class="colbtn" data-act="grid" data-id="${x.id}" data-key="g${x.id}" aria-pressed="${ui.grid === x.id}">${icon(x.icon)}<span>${x.name}</span></button></th>`).join("")}</tr></thead><tbody>${SENDERS.map((s) => `<tr><th scope="row">${s.name}</th>${DEVICES.map((x) => cell(s, x)).join("")}</tr>`).join("")}</tbody></table><div class="card panel gridlist"><h3>On ${d.name}: ${summary(d.id)}</h3>${callList(on(d.id), d.id)}</div>`;
+}
+function one() {
+  const d = D(ui.one);
+  const missing = CALLS.filter((c) => !at(c, d.id));
+  const why = (c) =>
+    c.stays === "keep" ? `Kept on ${D(c.on).name}` : c.stays === "work" ? `Aravo call, stays on ${D(c.on).name}` : c.stays === "ask" ? `Stays on ${D(c.on).name} until you answer “Aravo or mine?”` : S.only[c.id] ? "Not chosen for this call" : `${D(c.on).name} doesn’t send here`;
+  return `<div class="seg">${DEVICES.map((x) => `<button data-act="one" data-id="${x.id}" data-key="o${x.id}" aria-pressed="${x.id === d.id}">${icon(x.icon)}${x.name}</button>`).join("")}</div>
+  <div class="one"><div class="card screen"><h3>On ${d.name}: ${summary(d.id)}</h3>${callList(on(d.id), d.id)}</div>
+  <div><h3>Show calls from</h3>${others(d.id).map((s) => `<div class="from">${sw(s.id, d.id, s.name)}</div>`).join("")}
+  <div class="why"><h3>${missing.length ? `Not on ${d.name}: ${plural(missing.length)}` : `Every call is on ${d.name}`}</h3>${missing.length ? `<ul>${missing.map((c) => `<li class="call"><b>${c.title}</b><div class="meta">${why(c)}</div></li>`).join("")}</ul>` : ""}</div></div></div>`;
+}
+function byCall() {
+  const words = { home: `${icon("check")}Recorded`, here: `${icon("check")}Has it`, old: `${icon("check")}Old copy`, wait: `${icon("clock")}Waiting` };
+  return `<ul class="card calls">${CALLS.map((c) => {
+    const tokens = DEVICES.map((d) => {
+      const s = at(c, d.id);
+      if (s === "home") return `<div class="token home">${d.name}<small>${words.home}</small></div>`;
+      if (c.stays) return `<div class="token shut">${d.name}<small>Never sent</small></div>`.replace("Never sent", c.stays === "ask" ? "Not yet" : "Not sent");
+      return `<button class="token ${s || "off"}" data-act="ask" data-id="${c.id}" data-to="${d.id}" data-key="t${c.id}${d.id}" aria-expanded="${ui.ask?.id === c.id && ui.ask.to === d.id}">${d.name}<small>${words[s] || "Not sent"}</small></button>`;
+    }).join("");
+    let ask = "";
+    if (ui.ask?.id === c.id) {
+      const to = D(ui.ask.to), going = sent(c, to.id);
+      ask = `<div class="question"><p>${going ? "Stop sending" : "Send"} to ${to.name}?</p><button class="btn" data-act="this" data-key="this">Only this call</button><button class="btn" data-act="all" data-key="all">All calls from ${D(c.on).name}</button><button class="btn quiet" data-act="noask">Cancel</button></div>`;
+    }
+    const mark = c.stays ? tag(c, c.on) : S.only[c.id] ? '<span class="tag">Chosen for this call</span>' : "";
+    return `<li><div class="crow"><div><b>${c.title}</b><div class="meta">${c.when} ${mark}</div></div><div class="tokens">${tokens}</div></div>${ask}</li>`;
+  }).join("")}</ul>`;
+}
+
+// ---- drawing and input -----------------------------------------------------
+function render() {
+  const key = document.activeElement?.dataset?.key;
+  const left = document.querySelector("[data-scroll]")?.scrollLeft;
+  const v = VIEWS[ui.view];
+  document.getElementById("picker").innerHTML = VIEWS.map((x, i) => `<button data-act="view" data-id="${i}" data-key="v${i}" aria-current="${i === ui.view}" aria-label="${x.name}">${i ? `<span class="num">${i}. </span>${x.name}` : "Today"}</button>`).join("");
+  document.getElementById("main").innerHTML = `<div class="intro"><div><h2>${v.title}</h2><p>${v.text}</p></div><div class="tools"><button class="btn" data-act="sleep" data-key="sleep">${icon("moon")}${S.asleep ? "Wake the MacBook" : "Put the MacBook to sleep"}</button><button class="btn quiet" data-act="reset" data-key="reset">Start over</button></div></div>${v.html()}<p class="foot">In these mock-ups a tap works at once and sends earlier calls too. The real screen asks first. A Mac keeps the copies it already has; the phone doesn’t.</p>`;
+  drawMap();
+  const scroller = document.querySelector("[data-scroll]");
+  if (scroller && left) scroller.scrollLeft = left;
+  watchShelves(scroller);
+  if (key) document.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+}
+function watchShelves(scroller) {
+  scroller?.addEventListener("scroll", () => {
+    const at = scroller.scrollLeft + 40;
+    const cards = [...scroller.children];
+    const end = scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 4;
+    const now = end ? cards.at(-1) : cards.findLast((c) => c.offsetLeft - scroller.offsetLeft <= at) || cards[0];
+    if (now.dataset.shelf === ui.shelf) return;
+    ui.shelf = now.dataset.shelf;
+    document.querySelectorAll(".jump button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.id === ui.shelf));
+  }, { passive: true });
+}
+const show = (i) => {
+  ui.view = i; ui.ask = null;
+  history.replaceState(null, "", `#${i}`);
+  render();
+  const top = document.querySelector(".picker").offsetTop;
+  if (scrollY > top) scrollTo(0, top);
+};
+const ACTS = {
+  view: (d) => show(+d.id),
+  link: (d) => toggleLink(d.from, d.to),
+  map: (d) => { ui.map = d.id; render(); },
+  grid: (d) => { ui.grid = d.id; render(); },
+  one: (d) => { ui.one = d.id; render(); },
+  lit: (d) => { ui.lit = ui.lit === d.id ? null : d.id; render(); },
+  shelf: (d) => {
+    const s = document.querySelector("[data-scroll]");
+    s.scrollTo({ left: document.querySelector(`[data-shelf=${d.id}]`).offsetLeft - s.offsetLeft - 16, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  },
+  ask: (d) => {
+    ui.ask = ui.ask?.id === d.id && ui.ask.to === d.to ? null : { id: d.id, to: d.to };
+    render();
+    if (ui.ask) document.querySelector('[data-key="this"]')?.focus({ preventScroll: true });
+  },
+  noask: () => closeAsk(),
+  this: () => {
+    const { id, to } = ui.ask, c = CALLS.find((x) => x.id === id), going = sent(c, to);
+    const next = DEVICES.map((d) => d.id).filter((x) => (x === to ? !going : sent(c, x)));
+    closeAsk();
+    change(() => (S.only[id] = next), () =>
+      going
+        ? to === "phone" ? `“${c.title}” is gone from the phone.` : at(c, to) === "old" ? `${D(to).name} keeps its copy of “${c.title}”, without new changes.` : `“${c.title}” won’t go to ${D(to).name}.`
+        : at(c, to) === "wait" ? `“${c.title}” is waiting for the MacBook to wake up.` : `“${c.title}” is now on ${D(to).name}.`);
+  },
+  all: () => {
+    const { id, to } = ui.ask, c = CALLS.find((x) => x.id === id), going = sent(c, to);
+    closeAsk();
+    change(() => {
+      // Every call means every call, also those with their own choice; their
+      // other devices are left alone.
+      for (const x of CALLS.filter((x) => x.on === c.on && S.only[x.id]))
+        S.only[x.id] = [...S.only[x.id].filter((d) => d !== to), ...(going ? [] : [to])];
+      setLink(c.on, to, !going);
+    }, describe(c.on, to));
+  },
+  sleep: () =>
+    change(() => (S.asleep = !S.asleep), (before) => {
+      if (S.asleep) return "The MacBook is asleep. New calls wait for it.";
+      const n = CALLS.filter((c) => DEVICES.some((d) => at(c, d.id) === "here") && DEVICES.some((d) => sent(c, d.id) && !before.copies.includes(`${c.id}>${d.id}`))).length;
+      return `The MacBook woke up. ${n ? `${plural(n)} arrived.` : "Nothing was waiting."}`;
+    }),
+  reset: () => change(() => (S = fresh()), () => "Back to the starting setup."),
+  undo: () => { S = undo; undo = null; render(); clearTimeout(timer); document.getElementById("toast").hidden = true; document.getElementById("said").textContent = "Undone."; refocus(from); },
+};
+function closeAsk() {
+  const back = ui.ask && `t${ui.ask.id}${ui.ask.to}`;
+  ui.ask = null;
+  render();
+  if (back) document.querySelector(`[data-key="${back}"]`)?.focus({ preventScroll: true });
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-act]");
+  if (b) ACTS[b.dataset.act](b.dataset);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === "Escape" && ui.ask) closeAsk();
+  if (/^[0-5]$/.test(e.key)) show(+e.key);
+});
+const toastEl = document.getElementById("toast");
+toastEl.addEventListener("pointerenter", () => hold(true));
+toastEl.addEventListener("pointerleave", () => hold(false));
+toastEl.addEventListener("focusin", () => hold(true));
+toastEl.addEventListener("focusout", () => !toastEl.hidden && hold(false));
+document.addEventListener("visibilitychange", () => !toastEl.hidden && hold(document.hidden));
+addEventListener("resize", drawMap);
+addEventListener("hashchange", () => /^#[0-5]$/.test(location.hash) && show(+location.hash[1]));
+if (/^#[0-5]$/.test(location.hash)) ui.view = +location.hash[1];
+render();
+</script>
+</body>
+</html>
