@@ -117,13 +117,12 @@ class CallSyncService {
     await member?.close();
     await hub?.stop();
   }
-  // The key to held calls. When it can't be read any more, what was held can't
-  // either: it is cleared, and the Macs are asked to send it again.
+  // The key to held calls. A keychain that can't be read right now throws, and
+  // nothing held is touched. Only when there is no key at all is a new one made;
+  // what was held can't be read then, so the Macs are asked to send it again.
   heldKey() {
-    try {
-      const key = Buffer.from(this.keyVault.read(), "base64");
-      if (key.length === 32) return key;
-    } catch {}
+    const saved = Buffer.from(this.keyVault.read(), "base64");
+    if (saved.length === 32) return saved;
     const key = crypto.randomBytes(32);
     this.keyVault.write(key.toString("base64"));
     this.files.clearHeld();
@@ -211,8 +210,11 @@ class CallSyncService {
     void this.tick();
   }
   // Links belong to one pairing. Until the hub says otherwise, nothing goes
-  // anywhere.
+  // anywhere. Devices chosen for single calls belonged to it too: those calls
+  // stay here until someone chooses again.
   forgetAgreed() {
+    for (const id of this.calls.ids())
+      if (this.calls.summary(id)?.sendTo?.length) this.store.update(id, { sendTo: [] });
     const { state } = this.files;
     delete state.policy;
     delete state.hubEpoch;

@@ -337,7 +337,8 @@ const sampleCallSync = {
   },
   syncNow: () => ok(sync),
   setSharing: ({ id, sharing }) => {
-    const state = sharing === "mine" ? "waiting" : sharing;
+    const mine = sync.goesTo[id]?.length ? "waiting" : "nowhere";
+    const state = sharing === "mine" ? mine : sharing;
     syncChanged({ calls: { ...sync.calls, [id]: state } });
     return ok(updateCall(id, { sharing }));
   },

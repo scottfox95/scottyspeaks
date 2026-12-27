@@ -272,7 +272,14 @@ class SyncHub {
         });
       }
       if (method === "DELETE") {
-        if (entry()?.origin !== device.id) throw notFound();
+        if (entry()?.origin !== device.id) {
+          // A change this device sent back and no longer wants to share.
+          if (!entry()?.replies[device.id]) throw notFound();
+          relay.dropReply(id, device.id);
+          this.cut([entry().origin]);
+          this.onChange();
+          return json(response, 200, {});
+        }
         // ?leave: deleted there, not taken back. What is complete here still
         // goes to the devices it was meant for.
         if (url.searchParams.has("leave")) relay.leave(id);
@@ -439,7 +446,7 @@ class SyncHub {
         known.transcript = speech.transcript;
       }
       texts.set(id, known);
-      if (this.relay.phones(id).includes(device.id)) calls.push(known);
+      if (this.relay.shows(id, device.id)) calls.push(known);
     }
     this.texts = texts;
     return calls.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -539,7 +546,7 @@ class SyncHub {
       });
     }
     const id = parts[2];
-    const allowed = () => ID.test(id) && this.relay.phones(id).includes(device.id);
+    const allowed = () => ID.test(id) && this.relay.shows(id, device.id);
     if (!allowed()) throw notFound();
     if (parts.length === 3) {
       const document = this.held.readText(id, "call");

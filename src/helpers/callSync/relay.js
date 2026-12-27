@@ -10,6 +10,7 @@
 //   got,                         device -> { version, keys } or { declined }
 //   replies,                     device -> { version, audio } changes going back
 //   stopped, left                kept, or deleted, where it was recorded
+//   shown                        phones may see it: all of it has arrived
 // }
 // No title or text is in here; those are in HeldFiles, encrypted.
 const { HUB, audience, linked } = require("./links");
@@ -59,6 +60,14 @@ class Relay {
   }
   phones(id) {
     return this.audience(id).filter((to) => this.device(to).kind === "phone");
+  }
+  complete(id) {
+    return (
+      this.held.hasText(id, "call") && this.entries[id].audio.every((audio) => this.here(id, audio))
+    );
+  }
+  shows(id, phone) {
+    return !!this.entries[id]?.shown && this.phones(id).includes(phone);
   }
   here(id, audio) {
     return this.held.hasAudio(id, audio.sha256) || this.inLibrary(id, audio);
@@ -178,8 +187,10 @@ class Relay {
     this.files.saveState();
   }
   replyTaken(id, from, version) {
-    const { replies } = this.entries[id];
-    if (replies[from]?.version === version) delete replies[from];
+    if (this.entries[id].replies[from]?.version === version) this.dropReply(id, from);
+  }
+  dropReply(id, from) {
+    delete this.entries[id].replies[from];
     this.tidy(id);
     this.files.saveState();
   }
@@ -211,6 +222,9 @@ class Relay {
     if (!entry) return this.held.drop(id);
     const pending = this.pending(id);
     const phones = this.phones(id);
+    // A phone sees a call once all of it is here, and keeps seeing it while a
+    // later take arrives.
+    entry.shown = phones.length > 0 && (!!entry.shown || this.complete(id));
     const keep = new Set(pending.flatMap((to) => this.needs(id, to)).map((audio) => audio.sha256));
     if (phones.length)
       for (const audio of entry.audio)

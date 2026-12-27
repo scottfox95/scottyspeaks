@@ -599,7 +599,8 @@ export default function MeetingsView() {
       {settings && config && (
         <section
           aria-label={t("meetings.settings")}
-          className="flex max-h-[65vh] shrink-0 flex-col gap-3 overflow-y-auto border-b border-border bg-muted/20 px-6 py-4"
+          // Taller on the hub, so "who sends to whom" is seen whole.
+          className={`flex shrink-0 flex-col gap-3 overflow-y-auto border-b border-border bg-muted/20 px-6 py-4 ${sync?.hub ? "max-h-[85vh]" : "max-h-[65vh]"}`}
         >
           <div className="flex flex-wrap items-end gap-4">
             <label className="flex flex-col gap-1 text-xs">

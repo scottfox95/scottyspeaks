@@ -90,7 +90,8 @@ class SyncFiles {
   // how: "leave" lets the hub finish delivering it, "stop" takes it back.
   markDeleted(id, how) {
     this.state.deleted[id] = new Date().toISOString();
-    if (this.state.calls[id]?.offered) (this.state.deletedOwn ||= {})[id] = how;
+    const { offered, sent } = this.state.calls[id] || {};
+    if (offered || (sent && how === "stop")) (this.state.deletedOwn ||= {})[id] = how;
     delete this.state.calls[id];
     delete this.state.audio[id];
     this.saveState();

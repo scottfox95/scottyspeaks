@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, Laptop, Smartphone } from "lucide-react";
 import { Button } from "../ui/button";
@@ -42,14 +42,20 @@ function ConfirmButton({
 }) {
   const { t } = useTranslation();
   const [asking, setAsking] = useState(false);
+  const asked = useRef(false);
   if (!asking)
     return (
       <Button
         size="sm"
         variant="ghost"
+        // Focus comes back here once the question is answered.
+        autoFocus={asked.current}
         disabled={disabled}
         aria-label={ariaLabel}
-        onClick={() => setAsking(true)}
+        onClick={() => {
+          asked.current = true;
+          setAsking(true);
+        }}
       >
         {label}
       </Button>
@@ -81,7 +87,7 @@ function ConfirmButton({
   );
 }
 
-type Run =(action: Promise<MeetingResult<CallSyncStatus>>) => Promise<boolean>;
+type Run = (action: Promise<MeetingResult<CallSyncStatus>>) => Promise<boolean>;
 
 export function CallSyncSettings({
   status,
@@ -419,13 +425,18 @@ function WhoSends({ hub, disabled, run }: { hub: HubStatus; disabled: boolean; r
   const { t, i18n } = useTranslation();
   const names = useNames();
   const api = window.electronAPI.callSync!;
-  // The direction being turned on, while it asks about earlier calls.
+  // The direction being turned on or off, while it asks.
   const [asking, setAsking] = useState<{ from: string; to: string } | null>(null);
+  const chip = useRef<HTMLButtonElement | null>(null);
   const linked = (from: string, to: string) =>
     hub.links.some((link) => link.from === from && link.to === to);
-  const turnOn = (earlier: boolean) => {
-    if (asking) void run(api.setLink({ ...asking, on: true, earlier }));
+  const close = () => {
     setAsking(null);
+    chip.current?.focus();
+  };
+  const answer = (choice: { on: boolean; earlier?: boolean }) => {
+    if (asking) void run(api.setLink({ ...asking, ...choice }));
+    close();
   };
   return (
     <section aria-labelledby="who-sends" data-who-sends className="flex max-w-2xl flex-col gap-3">
@@ -443,6 +454,11 @@ function WhoSends({ hub, disabled, run }: { hub: HubStatus; disabled: boolean; r
           const from = hub.devices.filter((other) => linked(other.id, device.id));
           const to = hub.devices.find(
             (other) => asking?.from === device.id && other.id === asking.to
+          );
+          const earlier = hub.devices.filter((other) =>
+            hub.links.some(
+              (link) => link.from === device.id && link.to === other.id && link.earlier
+            )
           );
           return (
             <li key={device.id} data-device={device.name} className="flex flex-col gap-2 py-3">
@@ -501,12 +517,9 @@ function WhoSends({ hub, disabled, run }: { hub: HubStatus; disabled: boolean; r
                             name={other.name}
                             label={t("callSync.linkName", { from: device.name, to: other.name })}
                             disabled={disabled}
-                            onClick={() => {
-                              setAsking(on ? null : { from: device.id, to: other.id });
-                              if (on)
-                                void run(
-                                  api.setLink({ from: device.id, to: other.id, on: false })
-                                );
+                            onClick={(event) => {
+                              chip.current = event.currentTarget;
+                              setAsking({ from: device.id, to: other.id });
                             }}
                           />
                         );
@@ -514,29 +527,23 @@ function WhoSends({ hub, disabled, run }: { hub: HubStatus; disabled: boolean; r
                   </div>
                 )}
                 {to && (
-                  <div
-                    role="group"
-                    aria-label={t("callSync.linkName", { from: device.name, to: to.name })}
-                    className="flex flex-wrap items-center gap-2 rounded-lg bg-card px-3 py-2 shadow-[var(--shadow-card)]"
-                  >
-                    <p className="mr-1 text-sm">
-                      {t("callSync.linkStart", { from: device.name, to: to.name })}
-                    </p>
-                    <Button size="sm" disabled={disabled} onClick={() => turnOn(false)}>
-                      {t("callSync.fromNow")}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={disabled}
-                      onClick={() => turnOn(true)}
-                    >
-                      {t("callSync.withEarlier")}
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setAsking(null)}>
-                      {t("common.cancel")}
-                    </Button>
-                  </div>
+                  <LinkQuestion
+                    key={to.id}
+                    from={device.name}
+                    to={to.name}
+                    phone={to.kind === "phone"}
+                    on={linked(device.id, to.id)}
+                    disabled={disabled}
+                    onAnswer={answer}
+                    onCancel={close}
+                  />
+                )}
+                {earlier.length > 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    {t("callSync.earlierTo", {
+                      devices: names(earlier.map((other) => other.name)),
+                    })}
+                  </p>
                 )}
                 <p className="text-xs text-muted-foreground">
                   {[
@@ -574,6 +581,74 @@ function WhoSends({ hub, disabled, run }: { hub: HubStatus; disabled: boolean; r
   );
 }
 
+/** Says what turning one direction on or off does, before it does it. */
+function LinkQuestion({
+  from,
+  to,
+  phone,
+  on,
+  disabled,
+  onAnswer,
+  onCancel,
+}: {
+  from: string;
+  to: string;
+  phone: boolean;
+  on: boolean;
+  disabled: boolean;
+  onAnswer: (choice: { on: boolean; earlier?: boolean }) => void;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  const text = on
+    ? `${t("callSync.linkStop", { from, to })} ${t(phone ? "callSync.stopPhone" : "callSync.stopMac")}`
+    : t("callSync.linkStart", { from, to });
+  return (
+    <div
+      role="group"
+      aria-label={text}
+      onKeyDown={(event) => event.key === "Escape" && onCancel()}
+      className="flex flex-col gap-2 rounded-lg bg-card px-3 py-3 shadow-[var(--shadow-card)]"
+    >
+      <p className="text-sm">{text}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        {on ? (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={disabled}
+            onClick={() => onAnswer({ on: false })}
+          >
+            {t("callSync.stopSending")}
+          </Button>
+        ) : (
+          <>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={disabled}
+              onClick={() => onAnswer({ on: true })}
+            >
+              {t("callSync.fromNow")}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={disabled}
+              onClick={() => onAnswer({ on: true, earlier: true })}
+            >
+              {t("callSync.withEarlier")}
+            </Button>
+          </>
+        )}
+        <Button size="sm" variant="ghost" autoFocus onClick={onCancel}>
+          {t("common.cancel")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /** On or off for one device; the check mark says it without colour. */
 function DeviceChip({
   on,
@@ -586,7 +661,7 @@ function DeviceChip({
   name: string;
   label?: string;
   disabled: boolean;
-  onClick: () => void;
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   return (
     <button
@@ -594,9 +669,10 @@ function DeviceChip({
       aria-pressed={on}
       aria-label={label}
       title={name}
-      disabled={disabled}
-      onClick={onClick}
-      className={`inline-flex h-8 max-w-56 items-center gap-1.5 rounded-full px-3 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 ${
+      // Not `disabled`, which would drop keyboard focus on every change.
+      aria-disabled={disabled}
+      onClick={(event) => !disabled && onClick(event)}
+      className={`inline-flex h-8 max-w-56 items-center gap-1.5 rounded-full px-3 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-not-allowed aria-disabled:opacity-50 ${
         on
           ? "bg-primary text-primary-foreground"
           : "bg-background text-muted-foreground shadow-[inset_0_0_0_1px_var(--color-border)] hover:text-foreground"
@@ -729,9 +805,32 @@ export function CallSyncRow({
 }) {
   const { t, i18n } = useTranslation();
   const names = useNames();
-  const [choosing, setChoosing] = useState(false);
-  useEffect(() => setChoosing(false), [meeting.id]);
+  // Devices ticked but not saved yet, while the chooser is open.
+  const [chosen, setChosen] = useState<string[] | null>(null);
+  const chooserButton = useRef<HTMLButtonElement | null>(null);
+  const row = useRef<HTMLDivElement | null>(null);
+  const answered = useRef(false);
   const state = status.calls[meeting.id];
+  useEffect(() => {
+    setChosen(null);
+    answered.current = false;
+  }, [meeting.id]);
+  // The question disappears once it is answered; focus moves to what it became.
+  useEffect(() => {
+    if (answered.current && state !== "ask") {
+      answered.current = false;
+      row.current?.focus();
+    }
+  }, [state]);
+  const answer = (sharing: CallSharing) => {
+    answered.current = true;
+    onShare(sharing);
+  };
+  const choose = (to: string[] | null) => {
+    onDestinations(to);
+    setChosen(null);
+    chooserButton.current?.focus();
+  };
   const goesTo = status.goesTo[meeting.id] || [];
   const devices = names(
     status.devices.filter((device) => goesTo.includes(device.id)).map((device) => device.name)
@@ -750,8 +849,11 @@ export function CallSyncRow({
       size="sm"
       variant="ghost"
       disabled={disabled}
-      aria-expanded={choosing}
-      onClick={() => setChoosing(!choosing)}
+      aria-expanded={!!chosen}
+      onClick={(event) => {
+        chooserButton.current = event.currentTarget;
+        setChosen(chosen ? null : goesTo);
+      }}
     >
       {t("callSync.choose")}
     </Button>
@@ -772,20 +874,25 @@ export function CallSyncRow({
             <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
               {t("callSync.questionHelp")} {devices && t("callSync.questionGoes", { devices })}
             </p>
+            <div className="-ml-3 mt-1">{chooser}</div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" disabled={disabled} onClick={() => onShare("work")}>
+            <Button size="sm" variant="outline" disabled={disabled} onClick={() => answer("work")}>
               {t("callSync.answerWork", { work })}
             </Button>
-            <Button size="sm" variant="outline" disabled={disabled} onClick={() => onShare("mine")}>
+            <Button size="sm" variant="outline" disabled={disabled} onClick={() => answer("mine")}>
               {t("callSync.answerMine")}
             </Button>
-            {chooser}
           </div>
         </div>
       )}
       {state && state !== "ask" && state !== "off" && (
-        <div data-call-sync-state={state} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div
+          ref={row}
+          tabIndex={-1}
+          data-call-sync-state={state}
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 outline-none"
+        >
           <p className="text-xs text-muted-foreground">
             {meeting.received && meeting.recordedOn && (
               <>{t("callSync.from", { device: meeting.recordedOn })} · </>
@@ -793,21 +900,32 @@ export function CallSyncRow({
             {said}
           </p>
           {chooser}
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={disabled}
-            onClick={() => onShare(stays ? "mine" : "keep")}
-          >
-            {stays
-              ? t("callSync.share")
-              : state === "synced"
-                ? t("callSync.stopSharing")
-                : t("callSync.keep")}
-          </Button>
+          {stays && !meeting.received && devices ? (
+            <ConfirmButton
+              key={meeting.id}
+              label={t("callSync.share")}
+              message={t("callSync.shareTo", { devices })}
+              action={t("callSync.send")}
+              disabled={disabled}
+              onConfirm={() => onShare("mine")}
+            />
+          ) : (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={disabled}
+              onClick={() => onShare(stays ? "mine" : "keep")}
+            >
+              {stays
+                ? t("callSync.share")
+                : state === "synced"
+                  ? t("callSync.stopSharing")
+                  : t("callSync.keep")}
+            </Button>
+          )}
         </div>
       )}
-      {choosable && choosing && (
+      {choosable && chosen && (
         <div
           data-call-destinations
           className="flex flex-col gap-3 rounded-lg bg-card p-4 shadow-[var(--shadow-card)]"
@@ -821,14 +939,14 @@ export function CallSyncRow({
             {status.devices.map((device) => (
               <DeviceChip
                 key={device.id}
-                on={goesTo.includes(device.id)}
+                on={chosen.includes(device.id)}
                 name={device.name}
                 disabled={disabled}
                 onClick={() =>
-                  onDestinations(
-                    goesTo.includes(device.id)
-                      ? goesTo.filter((id) => id !== device.id)
-                      : [...goesTo, device.id]
+                  setChosen(
+                    chosen.includes(device.id)
+                      ? chosen.filter((id) => id !== device.id)
+                      : [...chosen, device.id]
                   )
                 }
               />
@@ -838,19 +956,24 @@ export function CallSyncRow({
             {t("callSync.chooseHelp")}
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" onClick={() => setChoosing(false)}>
-              {t("callSync.done")}
+            <Button size="sm" variant="outline" disabled={disabled} onClick={() => choose(chosen)}>
+              {t("callSync.saveDevices")}
             </Button>
             {Array.isArray(meeting.sendTo) && (
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={disabled}
-                onClick={() => onDestinations(null)}
-              >
+              <Button size="sm" variant="ghost" disabled={disabled} onClick={() => choose(null)}>
                 {t("callSync.sameAsOthers")}
               </Button>
             )}
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setChosen(null);
+                chooserButton.current?.focus();
+              }}
+            >
+              {t("common.cancel")}
+            </Button>
           </div>
         </div>
       )}

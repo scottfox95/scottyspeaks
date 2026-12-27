@@ -67,4 +67,5 @@ The recorder writes about 460 MB an hour. Copies are 16-bit FLAC, about 135 MB a
 - Nothing moves, and the phone page is down, while ScottySpeaks is closed on the Studio.
 - The work laptop needs Tailscale. If Aravo doesn't allow it there, that laptop can't join this way.
 - Deleting an old call on the Studio can leave the phone with its text but no audio.
+- If macOS can't open the Studio's keychain, sync waits and says so. If that never clears, stop being the hub and set it up again; calls still held then are lost unless the Mac that recorded them has them.
 - No automatic removal of old audio yet.

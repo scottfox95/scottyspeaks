@@ -231,6 +231,122 @@ test("held calls are asked for again when they can't be opened any more", async 
   sameAudio(laptop, other, call);
 });
 
+test("a keychain that can't be read for a moment costs no held call", async (t) => {
+  const hub = await makeHub(t);
+  const [laptop, other] = [makeMac(t, "MacBook"), makeMac(t, "Mini")];
+  for (const mac of [laptop, other]) await join(mac, hub, { links: "none" });
+  link(hub, laptop, other);
+  const call = laptop.addCall();
+  await settle(laptop);
+  laptop.store.delete(call.id); // the held copy is now the only one
+  await settle(laptop);
+  const before = held(hub);
+  const { read } = hub.keyVault;
+  hub.keyVault.read = () => {
+    throw new Error("keychain locked");
+  };
+  await hub.restart();
+  assert.equal(hub.service.status().hub.state, "noKeychain");
+  assert.deepEqual(held(hub), before);
+  hub.keyVault.read = read;
+  await hub.service.tick();
+  await settle(other);
+  assert.equal(audioFiles(other, call).length, 2);
+});
+
+test("going back to the links takes a call away from devices only it was sent to", async (t) => {
+  const hub = await makeHub(t);
+  const laptop = makeMac(t, "MacBook");
+  await join(laptop, hub, { links: "none" });
+  const phone = await addPhone(hub);
+  await settle(laptop);
+  const call = laptop.addCall({ title: "Just this once" });
+  laptop.service.setDestinations(call.id, [phone.id]);
+  await settle(laptop);
+  assert.deepEqual(await phone.titles(), ["Just this once"]);
+  laptop.service.setDestinations(call.id, null);
+  await settle(laptop);
+  assert.deepEqual(await phone.titles(), []);
+  assert.deepEqual(held(hub), []);
+});
+
+test("devices chosen for one call don't carry over to another hub", async (t) => {
+  const [first, second] = [await makeHub(t), await makeHub(t, "Another hub")];
+  const laptop = makeMac(t, "MacBook");
+  await join(laptop, first, { links: "none" });
+  const call = laptop.addCall();
+  laptop.service.setDestinations(call.id, ["hub"]);
+  await settle(laptop, first);
+  assert.ok(has(first, call));
+  await laptop.service.leave();
+  await join(laptop, second, { links: "none" });
+  await settle(laptop, second);
+  assert.equal(has(second, call), false);
+  assert.equal(laptop.service.status().calls[call.id], "nowhere");
+});
+
+test("a change on its way back can be taken back or undone", async (t) => {
+  const hub = await makeHub(t);
+  const [laptop, other] = [makeMac(t, "MacBook"), makeMac(t, "Mini")];
+  for (const mac of [laptop, other]) await join(mac, hub, { links: "none" });
+  link(hub, laptop, other);
+  link(hub, other, laptop);
+  const call = laptop.addCall({ notes: "start" }, []);
+  await settle(laptop, other);
+  // The laptop is asleep while the Mini changes its mind.
+  other.store.update(call.id, { notes: "Private after all" });
+  await other.sync();
+  assert.notDeepEqual(held(hub), []);
+  other.service.setSharing(call.id, "keep");
+  await other.sync();
+  assert.deepEqual(held(hub), []);
+  await settle(laptop);
+  assert.equal(laptop.store.get(call.id).notes, "start");
+  // Shared again, it goes back after all, and then is undone before arriving.
+  other.service.setSharing(call.id, "mine");
+  await settle(other);
+  assert.notDeepEqual(held(hub), []);
+  other.store.update(call.id, { notes: "start" });
+  await other.sync();
+  await settle(laptop, other);
+  assert.equal(laptop.store.get(call.id).notes, "start");
+  // Undone after the laptop took it, and while the laptop changed the title.
+  other.store.update(call.id, { notes: "again" });
+  await other.sync();
+  laptop.store.update(call.id, { title: "New title" });
+  await laptop.sync();
+  other.store.update(call.id, { notes: "start" });
+  await settle(other, laptop);
+  for (const mac of [laptop, other]) {
+    assert.equal(mac.store.get(call.id).notes, "start");
+    assert.equal(mac.store.get(call.id).title, "New title");
+    assert.deepEqual(mac.store.get(call.id).otherVersions || [], []);
+  }
+  assert.deepEqual(held(hub), []);
+});
+
+test("a phone sees a call only once all of it has arrived", async (t) => {
+  const hub = await makeHub(t);
+  const laptop = makeMac(t, "MacBook");
+  await join(laptop, hub, { links: "none" });
+  const phone = await addPhone(hub);
+  link(hub, laptop, phone);
+  const call = laptop.addCall({ title: "Half here" }, [60]);
+  const { member } = laptop.service;
+  const json = member.json.bind(member);
+  member.json = async (method, route, options) => {
+    const reply = await json(method, route, options);
+    if (route.includes("offset=0")) void member.close();
+    return reply;
+  };
+  await laptop.sync();
+  assert.ok(held(hub).some((file) => file.endsWith(".part")));
+  assert.deepEqual(await phone.titles(), []);
+  assert.equal((await phone.get(`/phone/calls/${call.id}`)).status, 404);
+  await laptop.restart();
+  assert.deepEqual(await phone.titles(), ["Half here"]);
+});
+
 test("turning a link off stops calls that are waiting, and leaves what arrived", async (t) => {
   const hub = await makeHub(t);
   const [laptop, other] = [makeMac(t, "MacBook"), makeMac(t, "Mini")];
@@ -845,16 +961,22 @@ test("removing a Mac cuts it off mid-transfer and deletes what was held for it",
   assert.notDeepEqual(held(hub), []);
   const { member } = other.service;
   const report = member.report.bind(member);
-  let ended;
+  // A request that is still being sent when the Mac is removed is cut.
+  const open = http.request({
+    ...{ host: "127.0.0.1", port: hub.service.port, method: "PUT", agent: false },
+    path: "/sync/v1/calls/11111111-1111-4111-8111-111111111111",
+    headers: { Authorization: `Bearer ${other.vault.read()}`, "Content-Length": 1000 },
+  });
+  const ended = new Promise((resolve) => open.on("error", (error) => resolve(error.code)));
+  open.write("{");
+  while (![...hub.service.hub.connected.values()].includes(other.id))
+    await new Promise((resolve) => setTimeout(resolve, 5));
   member.report = (...args) => {
-    const { connected } = hub.service.hub;
-    const [open] = [...connected].find(([, owner]) => owner === other.id) || [];
     hub.service.removeDevice(other.id);
-    if (open) ended = open.destroyed;
     return report(...args);
   };
   await other.sync();
-  assert.equal(ended, true);
+  assert.equal(await ended, "ECONNRESET");
   assert.deepEqual(other.store.index.ids, []);
   assert.deepEqual(held(hub), []);
   assert.deepEqual(hub.service.files.links, []);

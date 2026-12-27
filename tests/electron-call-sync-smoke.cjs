@@ -277,7 +277,7 @@ async function runBoth() {
     assert.equal(arriving(), 0);
     for (const label of ["Studio sends to Laptop", "Laptop sends to Studio"]) {
       await studio.press(label);
-      await studio.press("From now on");
+      await studio.press("Only new calls");
       await until(
         () =>
           studio.ask(

@@ -290,8 +290,12 @@ class SyncMember {
       const sentBefore = sentSoFar(known);
       const included = sentBefore.find((sent) => sent.version === reply.includes);
       this.merge(id, document, included ? included.print : known?.base, arrived);
+      // A change this version doesn't contain may still be on its way back, so
+      // what stands here now is sent again.
+      const waiting = known?.sent && known.sent.version !== reply.includes;
       calls[id] = {
         sentBefore,
+        ...(waiting ? { sent: { ...known.sent, complete: false } } : {}),
         origin: String(reply.origin),
         version: reply.version,
         base: fingerprint(document),
@@ -413,9 +417,10 @@ class SyncMember {
     const known = this.files.state.calls[id];
     if (call.received) {
       const audio = call.audio.filter((entry) => !known.keys.includes(entryKey(entry)));
-      if (!audio.length && equal(known.base, call.fingerprint)) return null;
-      const keys = audio.map(entryKey).sort();
       const { sent } = known;
+      // Undoing a change that was already sent back is a change too.
+      if (!sent && !audio.length && equal(known.base, call.fingerprint)) return null;
+      const keys = audio.map(entryKey).sort();
       const done = sent?.complete && equal(sent.print, call.fingerprint) && equal(sent.keys, keys);
       return done && !wanted ? null : { call, audio, settle: this.settleEditMs };
     }
@@ -538,8 +543,8 @@ class SyncMember {
       await input.close();
     }
   }
-  // Takes back calls recorded here that may no longer leave, or go nowhere by
-  // choice, and tells the hub about calls deleted here.
+  // Takes back calls, and changes to calls from elsewhere, that may no longer
+  // leave or have nowhere to go, and tells the hub about calls deleted here.
   async withdraw() {
     const { state } = this.files;
     for (const [id, how] of Object.entries(state.deletedOwn || {})) {
@@ -548,12 +553,21 @@ class SyncMember {
       this.files.saveState();
     }
     for (const [id, known] of Object.entries(state.calls)) {
-      if (!known.offered || known.stopped || !this.calls.summary(id)) continue;
-      const chosen = this.calls.summary(id).sendTo;
-      const nowhere = Array.isArray(chosen) && !this.calls.destinations(id).to.length;
-      if (this.calls.decision(id).send && !nowhere) continue;
-      await this.tell("DELETE", `calls/${id}`);
-      Object.assign(known, { stopped: true, complete: false });
+      const call = this.calls.summary(id);
+      if (!call) continue;
+      const { send } = this.calls.decision(id);
+      if (call.received) {
+        // A change on its way back that nobody has fetched yet.
+        if (!known.sent || send) continue;
+        await this.tell("DELETE", `calls/${id}`);
+        known.sentBefore = sentSoFar(known);
+        delete known.sent;
+      } else {
+        if (!known.offered || known.stopped) continue;
+        if (send && this.calls.destinations(id).to.length) continue;
+        await this.tell("DELETE", `calls/${id}`);
+        Object.assign(known, { stopped: true, complete: false });
+      }
       this.files.saveState();
     }
   }
