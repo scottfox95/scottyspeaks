@@ -62,6 +62,8 @@
     "test:meetings-ui": "electron tests/electron-meetings-smoke.cjs",
     "prebuild:mac:arm64": "node scripts/build-recording-target.js --arch arm64",
     "prebuild:mac:x64": "node scripts/build-recording-target.js --arch x64",
+    "test:call-sync-ui": "node tests/electron-call-sync-smoke.cjs",
+    "preview:call-sync": "node scripts/preview-call-sync.js",
     "test:call-agent-ui": "electron tests/electron-call-agent-smoke.cjs",
     "test:replay-ui": "electron tests/electron-replay-smoke.cjs",
     "test:cleanup-ui": "electron tests/electron-cleanup-smoke.cjs",

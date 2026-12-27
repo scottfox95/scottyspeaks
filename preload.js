@@ -63,6 +63,29 @@ contextBridge.exposeInMainWorld("electronAPI", {
     deleteDraft: (args) => ipcRenderer.invoke("callAgent:deleteDraft", args),
     fileDraft: (args) => ipcRenderer.invoke("callAgent:fileDraft", args),
   },
+  callSync: {
+    ...Object.fromEntries(
+      [
+        "status",
+        "becomeHub",
+        "join",
+        "setOn",
+        "leave",
+        "setWorkMac",
+        "createCode",
+        "cancelCode",
+        "removeDevice",
+        "syncNow",
+        "setSharing",
+        "resolveVersion",
+      ].map((name) => [name, (args) => ipcRenderer.invoke(`callSync:${name}`, args)])
+    ),
+    onChanged: (callback) => {
+      const listener = () => callback();
+      ipcRenderer.on("callSync:changed", listener);
+      return () => ipcRenderer.removeListener("callSync:changed", listener);
+    },
+  },
   meetings: {
     playback: (args) => ipcRenderer.invoke("meetings:playback", args),
     releasePlayback: (args) => ipcRenderer.invoke("meetings:releasePlayback", args),

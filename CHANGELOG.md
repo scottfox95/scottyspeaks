@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Call sync** (off until turned on, per Mac): calls recorded on one Mac appear on the others with audio, transcript, notes and title, over Tailscale only, with one Mac as the hub. The hub also serves a private page for finding, reading and playing calls on a phone. A work Mac asks whose each call is and sends nothing until it is answered. Design: `docs/call-sync.md`.
+
 ## [SS2 0.3.15] - 2026-11-10
 
 0.3.15 ships three pieces of work:

@@ -28,6 +28,14 @@ export interface Meeting {
   progress?: { completed: number; total: number };
   autoStopped?: boolean;
   autoStopSeconds?: number;
+  /** Set only when the person marked or answered it; see callSync/sharingRule.js. */
+  sharing?: import("./callSync").CallSharing;
+  /** Arrived from another device, named in recordedOn. */
+  received?: boolean;
+  recordedOn?: string;
+  syncedAt?: string;
+  /** The other side of conflicting edits, kept until used or dismissed. */
+  otherVersions?: import("./callSync").CallVersion[];
 }
 export interface SpeechAnalysis {
   duration: number;
@@ -51,6 +59,7 @@ export interface MeetingSummary {
   exportPath?: string;
   provider: string;
   recordedDuration?: number;
+  recordedOn?: string;
   preview: string;
 }
 export interface MeetingConfig {
@@ -91,6 +100,8 @@ export interface MeetingAPI {
     id: string;
     patch: Partial<Meeting>;
     revision: number;
+    /** Save over text that arrived from another device, keeping that text as another version. */
+    keepBoth?: boolean;
   }): Promise<MeetingResult<Meeting>>;
   folders(args?: unknown): Promise<MeetingResult<MeetingFolder[]>>;
   delete(args: { id: string }): Promise<MeetingResult<null>>;

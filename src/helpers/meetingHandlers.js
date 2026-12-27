@@ -484,7 +484,10 @@ function registerMeetingHandlers({
     list: (args) => store.list(args),
     create: () => store.create(),
     get: ({ id }) => store.get(id),
-    save: ({ id, patch, revision }) => store.save(id, patch, revision),
+    save: ({ id, patch, revision, keepBoth }) =>
+      keepBoth === true
+        ? store.saveKeepingBoth(id, patch, revision)
+        : store.save(id, patch, revision),
     delete: ({ id }) => {
       if (starting.has(id) || reading.has(id) || jobs.has(id) || recorder.status().id === id)
         throw new Error("Wait for active call work to finish before deleting this call");
@@ -822,6 +825,9 @@ function registerMeetingHandlers({
       await waitUntil(() => !!recorder.status().id);
     },
   });
-  return { store, recorder, inferenceScheduler, readCloudKey: readKey };
+  // Whether some job on this Mac is using a call's files right now.
+  const isBusy = (id) =>
+    starting.has(id) || reading.has(id) || jobs.has(id) || recorder.status().id === id;
+  return { store, recorder, inferenceScheduler, readCloudKey: readKey, isBusy };
 }
 module.exports = { registerMeetingHandlers };

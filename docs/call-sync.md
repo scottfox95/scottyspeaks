@@ -26,7 +26,7 @@ Work Mac ──┘
 
 One function decides, `src/helpers/callSync/sharingRule.js`. The member, the hub and the phone page all ask it, and anything it does not recognise stays put.
 
-1. Marked **Keep on this Mac**, or answered as a work call: stays, always.
+1. Marked **Keep on this Mac** (**Stop syncing this call** once it has synced), or answered as a work call: stays, always.
 2. Sync is off on this Mac: stays.
 3. Arrived from another device: already shared, so edits sync back. On a work Mac, recording more audio into it asks the question first.
 4. Answered **Mine**: syncs.
@@ -44,7 +44,7 @@ On the hub, **Add a Mac** or **Add a phone** shows an eight-character code that 
 
 - A Mac that is asleep, offline or closed catches up at its next check, or as soon as it wakes.
 - Audio resumes from the last byte that arrived. Each file is checked against its SHA-256 before use, and a call appears only when all of its audio has arrived.
-- Two Macs edit different parts of a call: both edits are kept. Both edit the same part: the hub's version shows, and the other is kept beside it under **Another version**, to swap in or dismiss.
+- Two Macs edit different parts of a call: both edits are kept. Both edit the same part: the hub's version shows, and the other is kept beside it under **Another version**, to swap in or delete.
 - The hub is off: members keep working and wait.
 
 ## Disk
@@ -55,7 +55,7 @@ The recorder writes about 460 MB per hour. Copies are sent as 16-bit FLAC, about
 
 1. **Studio:** Call notes → settings → Sync → **Make this Mac the hub**. Keep ScottySpeaks open there.
 2. **Each other Mac:** install the version with sync and be signed in to the same Tailscale network. Enter the hub's address and code, and say whether it is your Mac or a work Mac (type "Aravo" as the work name).
-3. **Phone:** Tailscale on, open the link the hub shows, add it to the Home Screen.
+3. **Phone:** Tailscale on, open the link the hub shows, bookmark the page.
 
 ## Known limits
 

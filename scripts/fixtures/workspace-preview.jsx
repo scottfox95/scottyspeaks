@@ -185,7 +185,125 @@ const agentState = {
   drafts: [],
   configuration: { json: "{}", codex: "", claude: "" },
 };
+// ?sync=off (default), hub or work shows the call sync screens in that state.
+const syncListeners = new Set();
+const sync = {
+  mode: "off",
+  on: false,
+  workMac: null,
+  workName: "",
+  deviceName: "Sample Mac",
+  calls: {},
+  earlier: calls.length,
+  hub: null,
+  member: null,
+};
+const sampleHub = () => ({
+  mode: "hub",
+  on: true,
+  workMac: false,
+  hub: {
+    state: "listening",
+    address: "100.64.0.1",
+    port: 47832,
+    code: null,
+    devices: [
+      { id: "a", kind: "mac", name: "Sample MacBook", lastSeenAt: new Date(now).toISOString() },
+      { id: "b", kind: "phone", name: "iPhone", lastSeenAt: new Date(now - 9e7).toISOString() },
+    ],
+  },
+});
+const sampleMember = (workMac, workName) => ({
+  mode: "member",
+  on: true,
+  workMac,
+  workName,
+  member: {
+    hubAddress: "100.64.0.1",
+    hubName: "Sample hub",
+    health: "ok",
+    busy: false,
+    progress: null,
+    lastSyncAt: new Date(now).toISOString(),
+    problems: 0,
+    diskFull: false,
+  },
+});
+const syncChanged = (patch) => {
+  Object.assign(sync, patch);
+  syncListeners.forEach((listener) => listener());
+  return ok(sync);
+};
+const syncScenario = new URLSearchParams(location.search).get("sync");
+if (syncScenario === "hub") {
+  Object.assign(sync, sampleHub(), {
+    calls: {
+      "preview-planning": "synced",
+      "preview-project": "waiting",
+      "preview-ideas": "keep",
+    },
+  });
+  Object.assign(calls[0], {
+    received: true,
+    recordedOn: "Sample MacBook",
+    otherVersions: [
+      {
+        id: "v1",
+        kind: "notes",
+        text: "## Decisions\nKeep the first version small.\n\n- [ ] Alex: send the revised scope on Monday",
+        from: "Sample MacBook",
+        at: new Date(now - 36e5).toISOString(),
+      },
+    ],
+  });
+} else if (syncScenario === "work") {
+  Object.assign(sync, sampleMember(true, "Northwind"), {
+    calls: {
+      "preview-planning": "ask",
+      "preview-project": "work",
+      "preview-ideas": "older",
+    },
+  });
+}
+const sampleCallSync = {
+  status: () => ok(sync),
+  becomeHub: () => syncChanged(sampleHub()),
+  join: ({ workMac, workName }) => syncChanged(sampleMember(workMac, workName)),
+  setOn: ({ on }) => syncChanged({ on }),
+  leave: () => syncChanged({ mode: "off", on: false, hub: null, member: null, calls: {} }),
+  setWorkMac: (patch) => syncChanged(patch),
+  createCode: ({ kind }) =>
+    syncChanged({
+      hub: { ...sync.hub, code: { kind, code: "ABCD2345", expiresAt: Date.now() + 6e5 } },
+    }),
+  cancelCode: () => syncChanged({ hub: { ...sync.hub, code: null } }),
+  removeDevice: ({ id }) =>
+    syncChanged({
+      hub: { ...sync.hub, devices: sync.hub.devices.filter((device) => device.id !== id) },
+    }),
+  syncNow: () => ok(sync),
+  setSharing: ({ id, sharing }) => {
+    const state = sharing === "mine" ? "waiting" : sharing;
+    syncChanged({ calls: { ...sync.calls, [id]: state } });
+    return ok(updateCall(id, { sharing }));
+  },
+  resolveVersion: ({ id, versionId, use }) => {
+    const item = findCall(id);
+    const version = item.otherVersions.find((value) => value.id === versionId);
+    return ok(
+      updateCall(id, {
+        ...(use ? { [version.kind]: version.text } : {}),
+        otherVersions: item.otherVersions.filter((value) => value !== version),
+      })
+    );
+  },
+  onChanged: (listener) => {
+    syncListeners.add(listener);
+    return () => syncListeners.delete(listener);
+  },
+};
 window.electronAPI = {
+  callSync: sampleCallSync,
   getUsageStats: async () => ({
     totalDays: 14,
     totalWords: 8632,

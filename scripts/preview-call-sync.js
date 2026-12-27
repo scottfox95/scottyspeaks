@@ -1,0 +1,150 @@
+#!/usr/bin/env node
+// Serves the phone page from a disposable hub full of made-up calls, on this
+// Mac's Tailscale address. Never reads the real call library.
+//
+//   node scripts/preview-call-sync.js <empty data folder> [port]
+//
+// The printed link carries a code that keeps working while this runs, so it can
+// be opened on a phone more than once. Real codes work once, for ten minutes.
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const { execFileSync } = require("child_process");
+const { MeetingStore } = require("../src/helpers/meetingStore");
+const { AudioEvidence } = require("../src/helpers/audioEvidence");
+const { audioDuration } = require("../src/helpers/meetingTranscriber");
+const { CallSyncService } = require("../src/helpers/callSync/callSyncService");
+const { phoneStrings } = require("../src/helpers/callSync/callSyncHandlers");
+const { i18nMain } = require("../src/helpers/i18nMain");
+
+const HOUR = 3600e3;
+const VOICES = { microphone: "Samantha", "part-0:0": "Daniel" };
+const CALLS = [
+  {
+    ago: 2 * HOUR,
+    title: "Paint order for the community hall",
+    speakers: { microphone: "Robin", "part-0:0": "Aleksandra Wiśniewska-Kowalczyk" },
+    notes: "- [ ] Confirm the green with the committee\n- [ ] Book the van for Tuesday afternoon\n\nLadders come from the school.",
+    from: "MacBook",
+    lines: [
+      ["microphone", "Hi, thanks for calling back. I wanted to go over the paint order for the community hall."],
+      ["part-0:0", "Of course. The first delivery arrives on Tuesday, and the second one a week later."],
+      ["microphone", "Good. Can you check the colour codes before anyone opens a tin? Last time the green was wrong."],
+      ["part-0:0", "I will check them myself. We also need two more ladders and a van for the afternoon."],
+      ["microphone", "The school can lend us the ladders. I'll book the van today and send you the time."],
+      ["part-0:0", "Perfect. Then we are ready to start on Wednesday morning."],
+    ],
+  },
+  {
+    ago: 26 * HOUR,
+    title: "Garden club planning",
+    speakers: { microphone: "", "part-0:0": "" },
+    notes: "",
+    lines: [
+      ["part-0:0", "Shall we plant the beans in March or wait for April?"],
+      ["microphone", "April is safer. The beds by the fence stay cold for a long time."],
+      ["part-0:0", "Then I'll order the seeds this week."],
+    ],
+  },
+  { ago: 3 * 24 * HOUR, title: "", notes: "Left a message. Try again on Thursday." },
+  {
+    ago: 5 * 24 * HOUR,
+    title:
+      "Quarterly catch-up with the neighbourhood orchestra about instruments, storage, rehearsal rooms and the summer programme",
+    transcript:
+      "We went through the whole list. The cellos need a dry room.\n\nThe summer programme is agreed apart from the last evening.",
+    recordedDuration: 6130,
+    from: "MacBook",
+  },
+  { ago: 20 * 24 * HOUR, title: "Bicycle repair quote", notes: "New chain and both tyres." },
+  { ago: 24 * 24 * HOUR, title: "Kept on this Mac (must not appear)", notes: "x", sharing: "keep" },
+  { ago: 400 * 24 * HOUR, title: "Last year's fair", notes: "Same layout, one more tent." },
+];
+
+async function speak(store, id, lines) {
+  const take = `take-${crypto.randomUUID()}`;
+  const directory = path.join(store.directory(id), take);
+  fs.mkdirSync(directory);
+  const ffmpeg = require("ffmpeg-static");
+  const segments = [];
+  const tracks = { microphone: [], system: [] };
+  let at = 0.6;
+  for (const [index, [speaker, text]] of lines.entries()) {
+    const file = path.join(directory, `line-${index}.aiff`);
+    execFileSync("say", ["-v", VOICES[speaker], "-o", file, text]);
+    const length = await audioDuration(file);
+    segments.push({ start: at, end: at + length, text, speaker });
+    tracks[speaker === "microphone" ? "microphone" : "system"].push({ file, at });
+    at += length + 0.5;
+  }
+  for (const [name, parts] of Object.entries(tracks)) {
+    const filter = parts
+      .map((part, i) => `[${i}:a]aresample=16000,adelay=${Math.round(part.at * 1000)}:all=1[a${i}]`)
+      .concat(
+        `${parts.map((_, i) => `[a${i}]`).join("")}amix=inputs=${parts.length}:normalize=0,apad,atrim=0:${at}[out]`
+      )
+      .join(";");
+    execFileSync(ffmpeg, [
+      ...["-hide_banner", "-loglevel", "error"],
+      ...parts.flatMap((part) => ["-i", part.file]),
+      ...["-filter_complex", filter, "-map", "[out]", "-ac", "1", "-c:a", "pcm_f32le"],
+      path.join(directory, `${name}.caf`),
+    ]);
+  }
+  for (const part of Object.values(tracks).flat()) fs.rmSync(part.file);
+  return {
+    segments,
+    transcript: segments.map((segment) => segment.text).join("\n\n"),
+    recordedDuration: at,
+    audio: ["microphone", "system"].map((source) => ({
+      file: `${take}/${source}.caf`,
+      source,
+      offset: 0,
+    })),
+  };
+}
+
+async function main() {
+  const [folder, port = "47840"] = process.argv.slice(2);
+  if (!folder) throw new Error("Usage: node scripts/preview-call-sync.js <empty data folder> [port]");
+  const root = path.resolve(folder);
+  if (/Application Support/i.test(root)) throw new Error("Use a disposable folder, not app data");
+  const store = new MeetingStore(path.join(root, "call-notes"));
+  if (!store.index.ids.length)
+    for (const { ago, lines, from, ...fields } of CALLS) {
+      const call = store.create();
+      store.update(call.id, {
+        ...fields,
+        createdAt: new Date(Date.now() - ago).toISOString(),
+        status: "ready",
+        ...(from ? { received: true, recordedOn: from } : {}),
+        ...(lines ? await speak(store, call.id, lines) : {}),
+      });
+    }
+  const service = new CallSyncService({
+    root: path.join(root, "call-sync"),
+    store,
+    audioEvidence: new AudioEvidence(),
+    vault: { read: () => "", write() {}, clear() {} },
+    isBusy: () => false,
+    isRecording: () => false,
+    strings: () => phoneStrings(i18nMain),
+    timing: { settleMs: 0 },
+  });
+  service.files.setConfig({ port: Number(port), deviceName: "Studio" });
+  await service.becomeHub({ includeEarlier: true });
+  if (!service.hub) throw new Error(`Not serving: ${service.hubState}`);
+  void service.start();
+  const { code } = service.createCode("phone");
+  const pair = service.hub.pair.bind(service.hub);
+  service.hub.pair = (...args) => {
+    service.hub.pairing = { kind: "phone", code, tries: 0, expiresAt: Date.now() + HOUR };
+    return pair(...args);
+  };
+  console.log(`http://${service.listeningOn}:${service.port}/#code=${code}`);
+}
+
+main().catch((error) => {
+  console.error(error.message);
+  process.exit(1);
+});

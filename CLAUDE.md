@@ -655,6 +655,13 @@ Local call transcripts are split into speaker paragraphs by NVIDIA Nemotron 3 Di
 
 **Local vs cloud transcription accuracy** (same call, disagreement with the Azure transcript; real content errors judged in context): Parakeet v3 6.5% (~40 content errors), Whisper large-v3-turbo 5.8% (similar), Parakeet **Ultra** (FluidAudio 0.17.3 `AsrModelVersion.ultra`) 5.7% (~28), Azure ~7. Ultra emits `<unk>` for "&" and once invented a name. CTC vocabulary boosting at its default weight is net-harmful (rewrote "FedEx"→"Codex", "always"→"Railway"). OpenRouter stays the default until a local model closes the gap.
 
+### Call sync
+Design and what the user does: `docs/call-sync.md`. Code: `src/helpers/callSync/` (no Electron except `callSyncHandlers.js`), UI in `src/components/meetings/CallSync.tsx`.
+- **`sharingRule.js` is the only place that decides whether a call may leave a Mac.** The member asks it before every request that carries content; the hub and phone page ask it before serving. Never copy or bypass it. Anything unclear stays put, so a new state must be added there first.
+- Sync never deletes or replaces audio on another Mac, and conflicting text is kept in `otherVersions`. `saveKeepingBoth` in `meetingStore.js` is the same rule for the open editor.
+- It binds to and answers only `100.64.0.0/10` addresses (`tailnet.js`). Never log call ids with titles, names or text.
+- `npm run test:call-sync-ui` runs two Electron copies with made-up data over the real Tailscale address (hidden windows, stand-in keychain). `npm run preview:call-sync -- <empty folder>` serves the phone page with made-up calls. `preview:workspace` with `?sync=hub|work|off` shows the Mac screens.
+
 ### Screen recording
 Screen recordings page (sidebar / ⌘4) → `src/components/screen/ScreenRecordingsView.tsx`, IPC `screenRecordings:*` (`src/helpers/screenRecordingHandlers.js`), manager `src/helpers/screenRecorder.js`, native helper `resources/screen-recorder.swift` → `resources/bin/screen-recorder-<arch>` (`npm run compile:screen-recorder`, part of `compile:native`).
 - The helper drives its own `AVAssetWriter` rather than `SCRecordingOutput`, because the latter can't set a bitrate and leaves an unplayable file on a crash. It writes a **fragmented .mov** (`movieFragmentInterval` 5s): memory stays flat over hours, and if the process dies the file still plays up to the last fragment. HEVC, 15 fps, long side ≤1920 px, 1.2 Mbps average; system audio and mic are separate AAC tracks.
