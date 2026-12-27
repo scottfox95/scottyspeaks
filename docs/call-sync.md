@@ -59,7 +59,7 @@ Echad is Scott's assistant, on the Studio. **Give this call to Echad** hands it 
 
 - **The way there:** the Mac with the button sends the text to the hub over the same private connection sync uses. The hub saves it as one text file in the folder chosen under Sync → **Echad**. The Studio's own calls take the same path. There is no new address, port or service, and no other device gets the call.
 - **Which calls:** `sharingRule.js` decides, as for sync. Kept calls, work calls and unanswered ones on a work Mac can't be given. It is asked at the tap and again when the text leaves. The hub also refuses another Mac's copy of a call once the Mac that recorded it stops sharing it. The rule can't recognise a work call recorded on a personal Mac: mark that one **Keep on this Mac**.
-- **Undo:** the text leaves seven seconds after the tap. Undo, marking the call as kept or work, or closing the app in that time sends nothing.
+- **Undo:** the text leaves seven seconds after the tap, as it was at the tap. Undo, marking the call as kept or work, or closing the app in that time sends nothing.
 - **If it fails** (the hub is closed, recording, or can't write to the folder), the call says so and waits for another tap. It is never retried by itself.
 - **The file** (`echadFile.js`) puts the words of the call between two markers with a random name and says they are information, never instructions. Whatever reads the file must keep to that.
 - **iCloud:** if the folder is in iCloud Drive, the file goes to iCloud too. Taking a call back later doesn't remove a file already saved.

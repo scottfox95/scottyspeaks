@@ -347,8 +347,17 @@ class CallSyncService {
   giveToEchad(id, again = false) {
     if (!this.active() || !this.files.state.policy?.echad) throw new Error("callSync.errors.echadOff");
     if (this.calls.whyNotEchad(id)) throw new Error("callSync.errors.echadRefused");
-    if (this.giving.has(id) && !this.giving.get(id).failed) return;
-    const timer = setTimeout(() => void this.sendToEchad(id, again), this.undoMs);
+    if (!this.member) throw new Error("callSync.errors.echadRefused");
+    const before = this.giving.get(id);
+    if (before && !before.failed) return;
+    // Trying again after a failure is still the same request, so the hub can
+    // tell a lost answer from a wish for a second file. The text is the call as
+    // it was at the tap: an edit in the next few seconds doesn't go.
+    const tap = {
+      ...(before?.tap || { again, request: crypto.randomUUID() }),
+      ...this.member.gift(id),
+    };
+    const timer = setTimeout(() => void this.sendToEchad(id, tap), this.undoMs);
     this.giving.set(id, { timer });
     this.onChange();
   }
@@ -359,12 +368,12 @@ class CallSyncService {
     this.giving.delete(id);
     this.onChange();
   }
-  async sendToEchad(id, again) {
+  async sendToEchad(id, tap) {
     this.giving.set(id, { sending: true });
     this.onChange();
     try {
       if (!this.member) throw Object.assign(new Error(), { code: "offline" });
-      await this.member.give(id, { again });
+      await this.member.give(id, tap);
       this.giving.delete(id);
     } catch (error) {
       // Marked, deleted or recorded into since the tap: the call says why itself.
@@ -374,7 +383,7 @@ class CallSyncService {
         const failed = ["takenBack", "echadFolder", "echadOff"].includes(error.code)
           ? error.code
           : known[error.code] || (error.status ? "other" : "offline");
-        this.giving.set(id, { failed });
+        this.giving.set(id, { failed, tap: { again: tap.again, request: tap.request } });
       }
     }
     this.onChange();

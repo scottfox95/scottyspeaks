@@ -157,7 +157,6 @@ export function EchadRow({
           size="sm"
           variant="outline"
           disabled={disabled || !!blocked}
-          // Not "again": a retry of the same text never makes a second file.
           onClick={act(() => onGive(false))}
         >
           <Send />

@@ -512,16 +512,24 @@ class SyncMember {
   }
   // One call's transcript and notes to Echad, by way of the hub. Only ever
   // called for a tap on that call; no pass, retry or link leads here.
-  async give(id, { again = false } = {}) {
+  // `gift` and `print` are from the tap (gift(), below); `request` names that tap.
+  async give(id, { gift, print, again = false, request }) {
     this.checkpoint();
     if (this.calls.whyNotEchad(id)) throw this.local("refused");
-    const { received, fingerprint: given } = this.calls.summary(id);
-    const gift = toGift(this.store.get(id), this.files.config.deviceName);
-    const { at } = await this.json("POST", `calls/${id}/echad`, { value: { gift, received, again } });
+    const { received } = this.calls.summary(id);
+    const value = { gift, received, again, request };
+    const { at } = await this.json("POST", `calls/${id}/echad`, { value });
     // Deleted here while it was on its way.
     if (!this.calls.has(id)) return;
-    (this.files.state.given ||= {})[id] = { at: String(at), print: textPrint(given) };
+    (this.files.state.given ||= {})[id] = { at: String(at), print };
     this.files.saveState();
+  }
+  // What Echad would get of this call as it is now.
+  gift(id) {
+    return {
+      gift: toGift(this.store.get(id), this.files.config.deviceName),
+      print: textPrint(this.calls.summary(id).fingerprint),
+    };
   }
   async readable(work) {
     try {

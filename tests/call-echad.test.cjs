@@ -95,7 +95,9 @@ test("work, unanswered and kept calls can't be given, and the rule is asked agai
     mac.service.setSharing(call.id, sharing);
     refused(sharing);
   }
-  await assert.rejects(mac.service.member.give(call.id), { code: "refused" });
+  await assert.rejects(mac.service.member.give(call.id, mac.service.member.gift(call.id)), {
+    code: "refused",
+  });
   // Marked in the seconds after the tap, in the app or underneath it.
   mac.service.undoMs = 60;
   mac.service.setSharing(call.id, "mine");
@@ -162,7 +164,31 @@ test("a lost answer doesn't make a second file; an edit or giving again does", a
   assert.equal(texts(folder).length, 1);
   await give(mac, call, true);
   assert.equal(texts(folder).length, 2);
+  // "Give again" that never got there: trying again still makes the file.
+  hub.recording = true;
+  assert.equal((await give(mac, call, true)).failed, "recording");
+  hub.recording = false;
+  await give(mac, call);
+  assert.equal(texts(folder).length, 3);
+  // One that got there, but whose answer was lost: trying again doesn't.
+  const { member } = mac.service;
+  const json = member.json;
+  member.json = async (...args) => {
+    await json.apply(member, args);
+    throw Object.assign(new Error(), { code: "offline" });
+  };
+  assert.equal((await give(mac, call, true)).failed, "offline");
+  member.json = json;
+  assert.equal(texts(folder).length, 4);
+  assert.ok((await give(mac, call)).givenAt);
+  assert.equal(texts(folder).length, 4);
+  // An edit in the seconds after a tap doesn't go with it.
+  mac.service.undoMs = 40;
+  mac.service.giveToEchad(call.id, true);
   mac.store.update(call.id, { notes: "Second" });
+  await until(() => !state(mac, call).going, "the call as it was tapped");
+  assert.equal(texts(folder).length, 5);
+  assert.ok(!texts(folder).some((text) => text.includes("Second")));
   assert.equal(state(mac, call).changed, true);
   await give(mac, call);
   assert.equal(state(mac, call).changed, false);

@@ -93,15 +93,19 @@ function saveGift(folder, gift, options) {
   const draft = path.join(folder, `.${crypto.randomUUID()}.partial`);
   try {
     fs.writeFileSync(draft, giftText(gift, options), { mode: 0o600, flag: "wx", flush: true });
+    // Not a rename: that would replace a file of the same name.
+    const { COPYFILE_EXCL, COPYFILE_FICLONE } = fs.constants;
     for (let n = 1; ; n++) {
       const file = path.join(folder, `${name}${n > 1 ? ` (${n})` : ""}.md`);
-      if (fs.existsSync(file)) continue;
-      fs.renameSync(draft, file);
-      return file;
+      try {
+        fs.copyFileSync(draft, file, COPYFILE_EXCL | COPYFILE_FICLONE);
+        return file;
+      } catch (error) {
+        if (error.code !== "EEXIST") throw error;
+      }
     }
-  } catch (error) {
+  } finally {
     fs.rmSync(draft, { force: true });
-    throw error;
   }
 }
 

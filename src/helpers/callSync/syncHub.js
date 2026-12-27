@@ -378,14 +378,17 @@ class SyncHub {
       throw new HttpError(403, "takenBack");
     const saved = (this.files.state.echadSaved ||= {});
     const print = hash(gift);
-    if (saved[id]?.print === print && body.again !== true) return { at: saved[id].at };
+    const request = typeof body.request === "string" ? body.request.slice(0, 64) : "";
+    const before = saved[id];
+    if (before?.print === print && (body.again !== true || (request && before.request === request)))
+      return { at: before.at };
     const at = new Date(this.now());
     try {
       saveGift(folder, gift, { at });
     } catch {
       throw new HttpError(507, "echadFolder");
     }
-    saved[id] = { at: at.toISOString(), print };
+    saved[id] = { at: at.toISOString(), print, request };
     this.files.saveState();
     return { at: saved[id].at };
   }
