@@ -4,6 +4,7 @@ import { MeetingAudioPlayer, type MeetingAudioHandle } from "./MeetingAudioPlaye
 import { TrimRecording } from "./TrimRecording";
 import { CallSyncRow, CallSyncSettings, useCallSync } from "./CallSync";
 import { EchadRow } from "./CallEchad";
+import { CallDevices } from "./devices/CallDevices";
 import RecordingAlertBanner from "../RecordingAlertBanner";
 import { editable, changedFields, rebaseDraft } from "./meetingDraft";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -27,6 +28,7 @@ import {
   Quote,
   ChevronLeft,
   Scissors,
+  Table2,
 } from "lucide-react";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogFooter } from "../ui/dialog";
@@ -133,6 +135,20 @@ export default function MeetingsView() {
     };
   }, [query, refreshList]);
   const { status: sync, setStatus: setSync, refresh: refreshSync } = useCallSync();
+  // The hub's page of devices, in place of the calls. Nothing to show with one.
+  const [devices, setDevices] = useState(false);
+  const hub = sync?.hub && sync.hub.devices.length > 1 ? sync.hub : null;
+  const devicesOpen = devices && !!hub;
+  // Kept once opened, so opening a call from it doesn't lose the place.
+  const [devicesSeen, setDevicesSeen] = useState(false);
+  if (devicesOpen && !devicesSeen) setDevicesSeen(true);
+  // A call opened from there gets the focus once its title can take it.
+  const focusTitle = useRef(false);
+  useEffect(() => {
+    if (busy || devicesOpen || !focusTitle.current) return;
+    focusTitle.current = false;
+    document.getElementById("meeting-title")?.focus();
+  }, [busy, devicesOpen]);
   // A saved edit or a finished transcript changes what can go to Echad.
   useEffect(() => void refreshSync(), [refreshSync, meeting?.id, meeting?.revision]);
   // Calls that arrived, changed or left while this page is open.
@@ -483,17 +499,32 @@ export default function MeetingsView() {
   return (
     <div className="call-workspace flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground">
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-4 md:px-6">
-        <div>
+        <div className={cn(devicesOpen && "max-[700px]:hidden")}>
           <h1 className="text-2xl font-semibold tracking-tight font-serif">
             {t("meetings.title")}
           </h1>
           <p className="mt-1 text-xs text-muted-foreground">{t("workspace.callsSubtitle")}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => act(addFolder)}>
-            <FolderOpen />
-            {t("meetings.addFolder")}
-          </Button>
+          {hub && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setSettings(false);
+                setDevices(!devicesOpen);
+              }}
+            >
+              {devicesOpen ? <ChevronLeft /> : <Table2 />}
+              {devicesOpen ? t("callSync.where.back") : t("callSync.where.title")}
+            </Button>
+          )}
+          {!devicesOpen && (
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => act(addFolder)}>
+              <FolderOpen />
+              {t("meetings.addFolder")}
+            </Button>
+          )}
           <Button
             size="sm"
             variant="ghost"
@@ -503,24 +534,31 @@ export default function MeetingsView() {
           >
             <Settings2 />
           </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            onClick={() => act(() => importFile(false))}
-          >
-            <FileUp />
-            {t("meetings.importTranscript")}
-          </Button>
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => act(create)}>
-            <Plus />
-            {t("meetings.new")}
-          </Button>
+          {!devicesOpen && (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => act(() => importFile(false))}
+              >
+                <FileUp />
+                {t("meetings.importTranscript")}
+              </Button>
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => act(create)}>
+                <Plus />
+                {t("meetings.new")}
+              </Button>
+            </>
+          )}
           {!recording && (
             <Button
               size="sm"
               disabled={busy || !config?.captureAvailable}
-              onClick={() => act(recordNew)}
+              onClick={() => {
+                setDevices(false);
+                void act(recordNew);
+              }}
             >
               <Mic data-icon="inline-start" />
               {t("workspace.recordNew")}
@@ -602,8 +640,10 @@ export default function MeetingsView() {
       {settings && config && (
         <section
           aria-label={t("meetings.settings")}
-          // Taller on the hub, so "who sends to whom" is seen whole.
-          className={`flex shrink-0 flex-col gap-3 overflow-y-auto border-b border-border bg-muted/20 px-6 py-4 ${sync?.hub ? "max-h-[85vh]" : "max-h-[65vh]"}`}
+          className={cn(
+            "flex flex-col gap-3 overflow-y-auto border-b border-border bg-muted/20 px-6 py-4",
+            devicesOpen ? "min-h-0 flex-1" : "max-h-[65vh] shrink-0"
+          )}
         >
           <div className="flex flex-wrap items-end gap-4">
             <label className="flex flex-col gap-1 text-xs">
@@ -746,10 +786,36 @@ export default function MeetingsView() {
           {!config.captureAvailable && (
             <p className="text-xs text-muted-foreground">{t("meetings.captureUnavailable")}</p>
           )}
-          {sync && <CallSyncSettings status={sync} onStatus={setSync} />}
+          {sync && (
+            <CallSyncSettings
+              status={sync}
+              onStatus={setSync}
+              onDevices={() => {
+                setSettings(false);
+                setDevices(true);
+              }}
+            />
+          )}
         </section>
       )}
-      <div className="flex min-h-0 flex-1">
+      {hub && devicesSeen && (
+        <CallDevices
+          status={sync!}
+          hub={hub}
+          hidden={!devicesOpen || settings}
+          onStatus={setSync}
+          onOpenCall={(id) => {
+            // A call that can't be opened leaves this page up, with the error.
+            void act(async () => {
+              await open(id);
+              setDevices(false);
+              setShowLibrary(false);
+              focusTitle.current = true;
+            });
+          }}
+        />
+      )}
+      <div className={cn("flex min-h-0 flex-1", devicesOpen && "hidden")}>
         <aside
           className={cn(
             "flex w-60 shrink-0 flex-col border-r border-border bg-surface-1/40 max-[1100px]:w-48 max-[700px]:w-full",
@@ -810,12 +876,6 @@ export default function MeetingsView() {
                   {!!item.recordedDuration && ` · ${clock(item.recordedDuration)}`}
                   {item.recordedOn && ` · ${item.recordedOn}`}
                 </span>
-                {sync?.calls[item.id] === "ask" && (
-                  <span className="text-[11px] font-medium text-foreground">
-                    {t("callSync.question", { work: sync.workName || t("callSync.work") })}{" "}
-                    {t("callSync.notSynced")}
-                  </span>
-                )}
                 {item.preview && (
                   <span className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
                     {item.preview.replace(/[#>*`]/g, "").trim()}
@@ -1041,16 +1101,6 @@ export default function MeetingsView() {
                       void unwrap(window.electronAPI.callSync!.undoGive({ id: meeting.id }))
                         .then(setSync)
                         .catch((e) => setError(e.message))
-                    }
-                    onShare={(sharing) =>
-                      act(async () => {
-                        await flush();
-                        adopt(
-                          await unwrap(
-                            window.electronAPI.callSync!.setSharing({ id: meeting.id, sharing })
-                          )
-                        );
-                      })
                     }
                     loadFile={(show) =>
                       act(async () => {

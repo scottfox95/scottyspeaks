@@ -1,5 +1,5 @@
 // Electron side of call sync: the control panel's actions, this Mac's encrypted
-// token, wake-ups and the "Aravo or mine?" notification.
+// token and wake-ups.
 const fs = require("fs");
 const path = require("path");
 const { CallSyncService } = require("./callSyncService");
@@ -82,13 +82,11 @@ function registerCallSyncHandlers({
   dialog,
   safeStorage,
   powerMonitor,
-  Notification,
   windowManager,
   audioEvidence,
   meetings,
   i18n,
   isAdvanced,
-  openControlPanel = () => {},
   options = {},
 }) {
   const root = path.join(app.getPath("userData"), "call-sync");
@@ -110,18 +108,6 @@ function registerCallSyncHandlers({
         const contents = windowManager?.controlPanelWindow?.webContents;
         if (contents && !contents.isDestroyed()) contents.send("callSync:changed");
       }, 200);
-    },
-    // No title: a notification can show on a locked or shared screen.
-    onQuestion: () => {
-      if (!Notification?.isSupported?.()) return;
-      const work = service.config.workName || i18n.t("callSync.work");
-      const notification = new Notification({
-        title: i18n.t("callSync.question", { work }),
-        body: i18n.t("callSync.questionBody"),
-        silent: true,
-      });
-      notification.on("click", openControlPanel);
-      notification.show();
     },
     ...options,
   });

@@ -83,17 +83,51 @@ test("a tap on any Mac saves that one call as a text file in Echad's folder", as
   assert.equal(texts(folder).length, 2);
 });
 
-test("work, unanswered and kept calls can't be given, and the rule is asked again as one leaves", async (t) => {
-  const { mac, folder } = await pairOf(t, { workMac: true, workName: "Northwind" });
-  const call = mac.addCall({ title: "Whose?", notes: "x" }, []);
-  const refused = (reason) => {
-    assert.equal(state(mac, call).blocked, reason);
-    assert.throws(() => mac.service.giveToEchad(call.id), /echadRefused/);
+test("a call recorded on a work Mac can't be given, there or from any copy of it", async (t) => {
+  const { hub, mac, folder } = await pairOf(t, { workMac: true });
+  hub.service.setLink({ from: mac.id, to: "hub", on: true, earlier: true, told: true });
+  const call = mac.addCall({ title: "Recorded at work", notes: "x" }, []);
+  await settle(mac, hub);
+  const refused = (where) => {
+    assert.equal(state(where, call).blocked, "work");
+    assert.throws(() => where.service.giveToEchad(call.id), /echadRefused/);
   };
-  refused("ask");
-  for (const sharing of ["work", "keep"]) {
-    mac.service.setSharing(call.id, sharing);
-    refused(sharing);
+  refused(mac);
+  refused(hub);
+  mac.service.setSharing(call.id, "mine");
+  refused(mac);
+  mac.service.setWorkMac({ workMac: false });
+  await settle(mac, hub);
+  refused(mac);
+  refused(hub);
+  hub.service.removeDevice(mac.id);
+  refused(hub);
+  assert.deepEqual(texts(folder), []);
+});
+
+test("a copy made before its Mac was marked as a work Mac can't be given either", async (t) => {
+  const { hub, mac, folder } = await pairOf(t);
+  hub.service.setLink({ from: mac.id, to: "hub", on: true, earlier: true });
+  const call = mac.addCall({ title: "Recorded at work", notes: "x" }, []);
+  await settle(mac, hub);
+  mac.service.setWorkMac({ workMac: true });
+  await settle(mac, hub);
+  assert.equal((await give(hub, call)).failed, "takenBack");
+  // Sent again on purpose, the copy learns where it was recorded.
+  hub.service.setLink({ from: mac.id, to: "hub", on: true, earlier: true, told: true });
+  await settle(mac, hub);
+  assert.equal(state(hub, call).blocked, "work");
+  assert.deepEqual(texts(folder), []);
+});
+
+test("kept calls can't be given, and the rule is asked again as one leaves", async (t) => {
+  const { mac, folder } = await pairOf(t);
+  const call = mac.addCall({ title: "Whose?", notes: "x" }, []);
+  // "work" and "ask" are what the old question left behind.
+  for (const sharing of ["work", "ask", "keep"]) {
+    mac.store.update(call.id, { sharing });
+    assert.equal(state(mac, call).blocked, "keep");
+    assert.throws(() => mac.service.giveToEchad(call.id), /echadRefused/);
   }
   await assert.rejects(mac.service.member.give(call.id, mac.service.member.gift(call.id)), {
     code: "refused",

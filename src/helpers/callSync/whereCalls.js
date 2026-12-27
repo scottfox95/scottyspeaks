@@ -2,18 +2,18 @@
 //
 // Titles come only from this Mac's own call library. A call that is just
 // passing through is counted, never named, even though the hub holds its text.
-// The same goes for a call its owner took back (kept, or a work call): the hub
-// isn't told which, so it names neither. Calls that never left another Mac are
-// unknown here and don't appear at all.
+// The same goes for a call its owner took back. Calls that never left another
+// Mac are unknown here and don't appear at all.
 const { HUB } = require("./links");
 
 // Returns { calls: { id: { title, createdAt } }, devices: { id: [group] } }
 // group: { from, calls: [{ id, mark, chosen }], unlisted, unlistedWaiting }
 //   from      the device that recorded them; null when it was removed
-//   mark      keep, work, ask    why a call recorded on the hub stays here
+//   mark      keep               a call recorded on the hub that stays here
 //             waiting, changes   the call, or its newest changes, still to arrive
 //             old                a copy that gets no more changes
-//   chosen    sent here by a choice for this one call, whatever the link says
+//   chosen    sent here by a choice for this one call, whatever the link says;
+//             on the hub's own calls, that there is such a choice
 function whereCalls({ relay, calls, state }) {
   const named = {};
   const devices = Object.fromEntries(relay.devices().map(({ id }) => [id, new Map()]));
@@ -50,8 +50,7 @@ function whereCalls({ relay, calls, state }) {
     }
     const { send, reason } = calls.decision(id);
     const { to } = calls.destinations(id);
-    const mark = ["keep", "work"].includes(reason) || (reason === "ask" && to.length) ? reason : null;
-    place(HUB, HUB, id, true, mark);
+    place(HUB, HUB, id, true, reason === "keep" ? reason : null, Array.isArray(call?.sendTo));
     // Finished, but this Mac hasn't passed it on yet.
     if (send && !entry && !call?.blank)
       for (const device of to) place(device, HUB, id, true, "waiting", Array.isArray(call.sendTo));

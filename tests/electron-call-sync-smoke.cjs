@@ -83,7 +83,7 @@ async function runCopy() {
     js: (code) => window.webContents.executeJavaScript(code, true),
     shot: async (file) =>
       fs.writeFileSync(file, (await window.webContents.capturePage()).toPNG()),
-    addCall({ title, notes = "", seconds }) {
+    addCall({ title, notes = "", seconds, sharing }) {
       const call = meetings.store.create();
       const take = `take-${require("crypto").randomUUID()}`;
       const audio = seconds
@@ -108,6 +108,7 @@ async function runCopy() {
         audio,
         recordedDuration: seconds || 0,
         status: seconds ? "recorded" : "draft",
+        ...(sharing && { sharing }),
       });
       return call.id;
     },
@@ -236,7 +237,11 @@ async function runBoth() {
       : fs
           .readdirSync(folder, { recursive: true, withFileTypes: true })
           .filter((file) => file.isFile())
-          .reduce((sum, file) => sum + fs.statSync(path.join(file.parentPath, file.name)).size, 0);
+          // A temporary file can be renamed between the listing and this.
+          .map((file) =>
+            fs.statSync(path.join(file.parentPath, file.name), { throwIfNoEntry: false })
+          )
+          .reduce((sum, found) => sum + (found?.size || 0), 0);
   };
 
   try {
@@ -278,15 +283,45 @@ async function runBoth() {
 
     // Links start off, so nothing moves until they are turned on, one way each.
     await studio.ask("addCall", { title: "Before any link", notes: "Not sent" });
+    await laptop.ask("addCall", { title: "Work call", notes: "Must not leave", seconds: 2 });
+    await laptop.ask("addCall", { title: "Answered before", notes: "Old", sharing: "work" });
+    await laptop.ask("addCall", { title: "Earlier call", notes: "Sent later" });
     await sleep(4000);
-    assert.equal((await laptop.ask("calls")).length, 0);
+    assert.equal((await laptop.ask("calls")).length, 3);
+    assert.equal((await studio.ask("calls")).length, 1);
     assert.equal(arriving(), 0);
-    for (const label of [
-      "From Studio. Studio sends to Laptop",
-      "From Laptop. Laptop sends to Studio",
+    await laptop.select("Work call");
+    await until(
+      () => laptop.ask("js", `document.querySelector('#meeting-title')?.value==='Work call'`),
+      "work call open"
+    );
+    await laptop.press("Keep on this Mac");
+    await until(
+      () =>
+        laptop
+          .ask("status")
+          .then((s) => Object.values(s.calls).filter((state) => state === "keep").length === 2),
+      "both kept"
+    );
+    assert.ok(!(await laptop.has("or mine?")), "the question is gone");
+
+    await studio.press("Calls by device");
+    await until(() => studio.ask("js", "!!document.querySelector('.cd-table')"), "Table first");
+    for (const [label, work] of [
+      ["Studio sends to Laptop", false],
+      ["Laptop sends to Studio", true],
     ]) {
       await studio.press(label);
-      await studio.press("Only new calls");
+      await until(() => studio.ask("js", "!!document.querySelector('[role=dialog]')"), "question");
+      const asked = await studio.ask(
+        "js",
+        `[!!document.querySelector('[data-work-notice]'),document.querySelectorAll('[name=call-sync-earlier]')[0].checked].join()`
+      );
+      assert.equal(asked, `${work},true`, "work notice, and only new calls preselected");
+      // Even "earlier calls too" must leave the kept ones behind.
+      if (work)
+        await studio.ask("js", `document.querySelectorAll('[name=call-sync-earlier]')[1].click()`);
+      await studio.press("Start sending");
       await until(
         () =>
           studio.ask(
@@ -297,7 +332,14 @@ async function runBoth() {
       );
     }
     await until(() => laptop.has("Sends to Studio"), "the laptop shows its links");
-    step("Nothing moved until each direction was turned on, on the hub's screen");
+    await until(() => studio.call("Earlier call"), "the earlier call on the hub");
+    await sleep(3000);
+    for (const title of ["Work call", "Answered before"]) {
+      assert.equal(await studio.call(title), undefined);
+      assert.ok(!(await studio.has(title)));
+    }
+    step("Nothing moved until each direction was turned on; kept and formerly work calls stayed");
+    await studio.press("Columns");
 
     await studio.ask("addCall", { title: "From the hub", notes: "Bring the ladders", seconds: 4 });
     await studio.ask("addCall", { title: "Stays on the hub", notes: "Kept" });
@@ -318,25 +360,9 @@ async function runBoth() {
     }, "the call in the laptop's column on the hub");
     step("A call from the hub reached the laptop with identical audio, and its column says so");
 
-    await laptop.ask("addCall", { title: "Work call", notes: "Must not leave", seconds: 2 });
     await laptop.ask("addCall", { title: "Long call", notes: "Mine", seconds: 900 });
-    await until(() => laptop.has("Work or mine?"), "the question");
-    await sleep(4000);
-    assert.equal(await studio.call("Work call"), undefined);
-    assert.equal(await studio.call("Long call"), undefined);
-    assert.ok(!(await studio.has("Work call")) && !(await studio.has("Long call")));
-    assert.equal(arriving(), 0);
-    step("Unanswered calls sent nothing");
-
-    await laptop.select("Work call");
-    await laptop.press("Work: keep it here");
-    await laptop.select("Long call");
-    await until(
-      () => laptop.ask("js", `document.querySelector('#meeting-title')?.value==='Long call'`),
-      "long call open"
-    );
-    await laptop.press("Mine: sync it");
-    const partial = await until(() => arriving(), "the copy to start");
+    // Well into the audio, not just the text that goes first.
+    const partial = await until(() => arriving() > 1e6 && arriving(), "part of the audio");
     await laptop.kill();
     const reached = arriving();
     assert.equal(await studio.call("Long call"), undefined, "a half copy is never shown");
@@ -352,14 +378,6 @@ async function runBoth() {
     await until(() => laptop.ask("status").then((s) => s.member.health === "offline"), "offline");
     await laptop.ask("addCall", { title: "Made while offline", notes: "Later" });
     const again = await open("Studio");
-    await until(() => laptop.has("Work or mine?"), "the second question");
-    await laptop.select("Made while offline");
-    await until(
-      () =>
-        laptop.ask("js", `document.querySelector('#meeting-title')?.value==='Made while offline'`),
-      "offline call open"
-    );
-    await laptop.press("Mine: sync it");
     await until(() => again.call("Made while offline"), "offline call on the hub");
     step("The hub was closed and reopened; the laptop caught up without pairing again");
 
@@ -367,6 +385,18 @@ async function runBoth() {
     await again.press("Call note settings");
     await again.press("Choose folder");
     await until(() => again.has("are saved in “Echad Drop”"), "Echad's folder on the hub");
+    // The laptop is a work Mac: what it recorded can't be given from either Mac,
+    // but the hub's own call can.
+    const refused = "Calls recorded on a work Mac can't go to Echad.";
+    for (const copy of [laptop, again]) {
+      await copy.select("Made while offline");
+      await until(() => copy.has(refused), `${copy.name}: a work Mac's call refused`);
+    }
+    await laptop.select("From the hub");
+    await until(
+      () => laptop.ask("js", `document.querySelector('#meeting-title')?.value==='From the hub'`),
+      "hub call open"
+    );
     await laptop.press("Give this call to Echad");
     await laptop.press("Undo");
     await until(() => laptop.has("Sends the notes only."), "the call given back");
@@ -374,11 +404,12 @@ async function runBoth() {
     await until(() => laptop.has("Given to Echad"), "the call given");
     const given = fs.readdirSync(drop);
     assert.equal(given.length, 1);
-    assert.match(given[0], /^\d{4}-\d\d-\d\d Call - Made while offline\.md$/);
-    assert.match(fs.readFileSync(path.join(drop, given[0]), "utf8"), /## Notes\n\nLater\n/);
-    await laptop.select("Work call");
-    await until(() => laptop.has("Work calls can't go to Echad."), "the work call refused");
-    step("A tap on the laptop saved that one call in Echad's folder; undo and the work call didn't");
+    assert.match(given[0], /^\d{4}-\d\d-\d\d Call - From the hub\.md$/);
+    assert.match(
+      fs.readFileSync(path.join(drop, given[0]), "utf8"),
+      /## Notes\n\nBring the ladders\n/
+    );
+    step("A tap saved that one call in Echad's folder; undo and a work Mac's calls didn't");
 
     await again.select("Stays on the hub");
     await until(
@@ -400,6 +431,7 @@ async function runBoth() {
     assert.equal((await laptop.call("Stays on the hub")).notes, before);
     assert.equal(await laptop.call("Changed after keeping"), undefined);
     assert.equal(await again.call("Work call"), undefined);
+    assert.equal(await again.call("Answered before"), undefined);
     // One that is kept before it was ever sent never leaves at all.
     await laptop.ask("addCall", { title: "Kept from the start", notes: "Private" });
     await until(() => laptop.has("Kept from the start"), "the last call listed");

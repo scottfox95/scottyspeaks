@@ -132,7 +132,7 @@ class SyncHub {
     return this.pairing;
   }
   // A new device starts with no links: it can't send or see anything yet.
-  pair(kind, code, name) {
+  pair(kind, code, name, work) {
     const active = this.activeCode();
     if (!active || active.kind !== kind) throw new HttpError(403, "codeInvalid");
     if (!same(normalizeCode(code), active.code)) {
@@ -146,6 +146,8 @@ class SyncHub {
       kind,
       name: String(name || "").slice(0, 60) || (kind === "phone" ? "Phone" : "Mac"),
       tokenHash: hash(token),
+      // Whether that Mac says it is a work Mac; undefined until it does.
+      ...(typeof work === "boolean" ? { work } : {}),
       pairedAt: new Date(this.now()).toISOString(),
       lastSeenAt: new Date(this.now()).toISOString(),
     };
@@ -167,11 +169,45 @@ class SyncHub {
   cut(ids) {
     for (const [socket, owner] of this.connected) if (ids.includes(owner)) socket.destroy();
   }
-  // Turns one direction between two devices on or off.
-  setLink({ from, to, on, earlier }) {
+  // Copies made before their Mac was marked as a work Mac don't say so. The hub
+  // remembers it for them, also once that Mac is relabelled or removed.
+  rememberAtWork(from) {
+    const known = (this.files.state.atWork ||= {});
+    const more = Object.entries(this.relay.entries).filter(
+      ([id, entry]) => entry.origin === from && known[id] !== true
+    );
+    if (!more.length) return;
+    for (const [id] of more) known[id] = true;
+    this.files.saveState();
+  }
+  // A Mac says whose it is with every check. What a work Mac was sending without
+  // anyone having been told that every call goes, stops until someone is.
+  setWork(device, work) {
+    if (device === this.self) return;
+    if (work) this.rememberAtWork(device.id);
+    const untold = work
+      ? this.files.links.filter((link) => link.from === device.id && !link.work)
+      : [];
+    if (device.work === work && !untold.length) return;
+    device.work = work;
+    this.files.links = this.files.links.filter((link) => !untold.includes(link));
+    this.files.saveDevices();
+    if (untold.length) {
+      this.cut(untold.map((link) => link.to));
+      this.relay.tidyAll();
+      this.clearPlayable(PLAYABLE_MS);
+    }
+    this.onChange();
+  }
+  // Turns one direction between two devices on or off. told: the person was
+  // told that every call recorded on that work Mac goes.
+  setLink({ from, to, on, earlier, told }) {
     const sender = this.relay.device(from);
     if (sender?.kind !== "mac" || !this.relay.device(to) || from === to)
       throw new Error("Invalid devices");
+    // A Mac that hasn't said yet counts as a work Mac.
+    if (on === true && from !== HUB && sender.work !== false && told !== true)
+      throw new Error("callSync.errors.workLink");
     this.files.links = this.files.links.filter((link) => link.from !== from || link.to !== to);
     if (on === true)
       this.files.links.push({
@@ -179,6 +215,7 @@ class SyncHub {
         to,
         since: new Date(this.now()).toISOString(),
         earlier: earlier === true,
+        ...(told === true ? { work: true } : {}),
       });
     this.files.saveDevices();
     if (on !== true) this.cut([to]);
@@ -235,7 +272,7 @@ class SyncHub {
     const { method } = request;
     if (method === "POST" && parts[0] === "pair" && parts.length === 1) {
       const body = await readJson(request, 4096);
-      const { device, token } = this.pair("mac", body.code, body.name);
+      const { device, token } = this.pair("mac", body.code, body.name, body.work);
       return json(response, 200, {
         token,
         deviceId: device.id,
@@ -243,6 +280,8 @@ class SyncHub {
       });
     }
     const device = this.authenticate(request, "mac");
+    const work = url.searchParams.get("work");
+    if (parts[0] === "changes" && work) this.setWork(device, work !== "0");
     // Recording comes first: Macs wait until it ends.
     if (this.isRecording()) throw new HttpError(423, "recording");
     if (method === "GET" && parts[0] === "changes" && parts.length === 1)
@@ -374,7 +413,14 @@ class SyncHub {
     if (gift.id !== id) throw new HttpError(400, "badRequest");
     const folder = this.files.config.echadFolder;
     if (!folder) throw new HttpError(409, "echadOff");
-    if (this.relay.takenBack(id, device.id, body.received === true))
+    // sharingRule.js refuses work Macs' calls; a copy made before its Mac was
+    // marked as one may not know yet.
+    const entry = Object.hasOwn(this.relay.entries, id) ? this.relay.entries[id] : undefined;
+    const atWork =
+      this.files.state.atWork?.[id] === true ||
+      this.relay.device(entry?.origin)?.work ||
+      (device.work && body.received !== true);
+    if (atWork || this.relay.takenBack(id, device.id, body.received === true))
       throw new HttpError(403, "takenBack");
     const saved = (this.files.state.echadSaved ||= {});
     const print = hash(gift);

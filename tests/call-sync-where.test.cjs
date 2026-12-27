@@ -13,16 +13,15 @@ test("the hub names only calls in its own library, and counts the rest", async (
   const hub = await makeHub(t);
   const work = makeMac(t, "Work laptop");
   const home = makeMac(t, "Home laptop");
-  await join(work, hub, { links: "none", workMac: true, workName: "Northwind" });
+  await join(work, hub, { links: "none", workMac: true });
   await join(home, hub, { links: "none" });
   link(hub, work, home);
   link(hub, hub, home);
   await settle(hub, work, home);
 
-  const secret = work.addCall({ title: "Work secret", sharing: "work" });
-  const asked = work.addCall({ title: "Unanswered secret" });
+  const answered = work.addCall({ title: "Work secret", sharing: "work" });
   const kept = work.addCall({ title: "Kept secret", sharing: "keep" });
-  const passing = work.addCall({ title: "Passing secret", sharing: "mine" });
+  const passing = work.addCall({ title: "Passing secret" });
   const own = hub.addCall({ title: "From the hub" });
   const ownKept = hub.addCall({ title: "Kept on the hub", sharing: "keep" });
   await settle(work, hub);
@@ -43,7 +42,7 @@ test("the hub names only calls in its own library, and counts the rest", async (
   assert.deepEqual(listed(hub, home, hub), [[own.id, null]]);
   assert.deepEqual(new Map(listed(hub, hub, hub)), new Map([[own.id, null], [ownKept.id, "keep"]]));
   // Neither a title nor an id of a call that isn't in the hub's library.
-  for (const call of [secret, asked, kept, passing]) {
+  for (const call of [answered, kept, passing]) {
     assert.ok(!text(hub).includes(call.title));
     assert.ok(!text(hub).includes(call.id));
   }
@@ -54,13 +53,13 @@ test("the hub names only calls in its own library, and counts the rest", async (
 test("a call taken back by the Mac that recorded it is no longer named", async (t) => {
   const hub = await makeHub(t);
   const work = makeMac(t, "Work laptop");
-  await join(work, hub, { workMac: true, workName: "Northwind" });
-  const call = work.addCall({ title: "Answered by mistake", sharing: "mine" });
+  await join(work, hub, { workMac: true });
+  const call = work.addCall({ title: "Answered by mistake" });
   await settle(work, hub);
   assert.deepEqual(listed(hub, hub, work), [[call.id, null]]);
   assert.ok(text(hub).includes("Answered by mistake"));
 
-  work.service.setSharing(call.id, "work");
+  work.service.setSharing(call.id, "keep");
   await settle(work, hub);
   assert.ok(!text(hub).includes("Answered by mistake"));
   assert.ok(!text(hub).includes(call.id));

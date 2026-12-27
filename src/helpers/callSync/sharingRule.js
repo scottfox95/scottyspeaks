@@ -1,37 +1,54 @@
 // THE rule for WHETHER a call may leave this Mac, asked before every request
 // that carries any of it. Nothing else decides, and no link or per-call choice
-// of devices can override it. To change what a work Mac may send, change it
-// here (tests/call-sync-rule.test.cjs pins it). WHERE it goes is links.js.
+// of devices can override it (tests/call-sync-rule.test.cjs pins it). WHERE it
+// goes is links.js.
 //
 // call.sharing, set by the person:
 //   "keep"  keep on this Mac
-//   "work"  answered "this is a work call" on a work Mac
-//   "mine"  answered "mine", or sent on purpose
-//   unset   no answer yet
-// "ask" is written by this app, never chosen: the call was still unanswered
-// when a work Mac was relabelled, so it keeps asking (see unanswered below).
+//   "mine"  sent on purpose after being kept
+//   unset   follows the links
+// Work Macs used to ask whose each call was. Those answers, "work" and "ask"
+// (never answered), mean "keep" for good, and so does anything unknown.
 // call.received is set only on calls that arrived from another device.
-const SHARING = ["mine", "work", "keep"];
+const SHARING = ["mine", "keep"];
+
+const kept = (call) =>
+  call.sharing !== undefined && call.sharing !== null && call.sharing !== "mine";
+// call.recordedHere is kept by the store, so trimming the audio away changes nothing.
+const recordedHere = (call) =>
+  call.received !== true ||
+  call.recordedHere === true ||
+  (call.audio || []).some((entry) => entry.synced !== true);
+// A missing or unreadable date counts as before.
+const before = (call, date) => !!date && !(Date.parse(call.createdAt) >= Date.parse(date));
+
+// Whether a call stays on this Mac, sync on or off: kept, or recorded while this
+// Mac still promised to ask first and never answered.
+const staysHere = (call, config) =>
+  kept(call) ||
+  (call.sharing !== "mine" && recordedHere(call) && before(call, config?.askedUntil));
 
 function sharingDecision(call, config) {
   const stays = (reason) => ({ send: false, reason });
-  if (call.sharing === "keep" || call.sharing === "work") return stays(call.sharing);
+  if (staysHere(call, config)) return stays("keep");
   if (!config || config.mode === "off" || config.on !== true) return stays("off");
-  // Only an explicit "this is my own Mac" skips the question.
-  const workMac = config.workMac !== false;
   if (call.sharing === "mine") return { send: true, reason: "mine" };
-  if (call.sharing !== undefined && call.sharing !== null) return stays("ask");
-  if (call.received === true) {
-    // Audio recorded here into a call from elsewhere may be a work call.
-    const recordedHere = (call.audio || []).some((entry) => entry.synced !== true);
-    return workMac && recordedHere ? stays("ask") : { send: true, reason: "received" };
-  }
-  return workMac ? stays("ask") : { send: true, reason: "own" };
+  return { send: true, reason: call.received === true ? "received" : "own" };
 }
 
-// Whether a work Mac would still be waiting for an answer about this call,
-// whatever the settings say now.
-const unanswered = (call) =>
-  sharingDecision(call, { mode: "member", on: true, workMac: true }).reason === "ask";
+// Only an explicit "this is my own Mac" makes it one.
+const isWorkMac = (config) => config.workMac !== false;
 
-module.exports = { sharingDecision, unanswered, SHARING };
+// Whether any of a call was recorded on a work Mac: this one, now or until it
+// was relabelled, or the one it came from.
+const recordedAtWork = (call, config) =>
+  call.fromWork === true ||
+  (recordedHere(call) && (isWorkMac(config) || before(call, config.workUntil)));
+
+// Whether a call may be given to Echad: never one recorded on a work Mac.
+function echadDecision(call, config) {
+  const decision = sharingDecision(call, config);
+  return decision.send && recordedAtWork(call, config) ? { send: false, reason: "work" } : decision;
+}
+
+module.exports = { sharingDecision, echadDecision, recordedAtWork, isWorkMac, staysHere, SHARING };

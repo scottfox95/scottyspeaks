@@ -4,7 +4,7 @@ import { Check, Send } from "lucide-react";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
 import type { Meeting, MeetingResult } from "../../types/meeting";
-import type { CallSharing, CallSyncStatus } from "../../types/callSync";
+import type { CallSyncStatus } from "../../types/callSync";
 
 const muted = "text-xs leading-relaxed text-muted-foreground";
 
@@ -66,7 +66,6 @@ export function EchadRow({
   disabled,
   onGive,
   onUndo,
-  onShare,
   loadFile,
 }: {
   meeting: Meeting;
@@ -74,7 +73,6 @@ export function EchadRow({
   disabled: boolean;
   onGive: (again: boolean) => void;
   onUndo: () => void;
-  onShare: (sharing: CallSharing) => void;
   /** Saves pending edits first, so this is what would really go. */
   loadFile: (show: (file: { name: string; text: string }) => void) => void;
 }) {
@@ -99,7 +97,6 @@ export function EchadRow({
   if (echad.blocked === "busy" || (echad.blocked === "empty" && !meeting.audio.length)) return null;
 
   const { blocked, going, failed, givenAt, changed } = echad;
-  const work = status.workName || t("callSync.work");
   const hub = status.hub ? status.deviceName : status.member?.hubName || status.member?.hubAddress;
   const act = (action: () => void) => () => {
     acted.current = true;
@@ -117,17 +114,14 @@ export function EchadRow({
     });
   const settled = !!given && !changed && !failed;
   const notesOnly = !meeting.transcript?.trim() && !meeting.segments?.length;
-  // Given first, kept or marked as work later: what Echad has stays there.
+  // Given first and kept later: what Echad has stays there.
   const stopped = !!given && (blocked === "keep" || blocked === "work");
   const says = blocked
     ? [
         given,
         stopped
           ? t("callSync.echad.noMore")
-          : t(`callSync.echad.blocked.${blocked}`, {
-              work,
-              question: t("callSync.question", { work }),
-            }),
+          : t(`callSync.echad.blocked.${blocked}`),
       ]
     : going
       ? [t(going === "soon" ? "callSync.echad.soon" : "callSync.echad.going")]
@@ -176,27 +170,6 @@ export function EchadRow({
         <Button size="sm" variant="outline" onClick={act(onUndo)}>
           {t("callSync.echad.undo")}
         </Button>
-      )}
-      {/* Normally asked above; not when this Mac sends its calls nowhere. */}
-      {blocked === "ask" && status.calls[meeting.id] !== "ask" && (
-        <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={disabled}
-            onClick={act(() => onShare("work"))}
-          >
-            {t("callSync.answerWork", { work })}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={disabled}
-            onClick={act(() => onShare("mine"))}
-          >
-            {t("callSync.echad.mine")}
-          </Button>
-        </div>
       )}
       {!blocked && !going && (
         <div className="flex flex-wrap max-sm:-ml-3">

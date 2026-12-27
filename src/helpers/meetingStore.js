@@ -411,6 +411,11 @@ class MeetingStore {
       revision: item.revision + 1,
       updatedAt: new Date().toISOString(),
     };
+    // Something was recorded here into a call from elsewhere. Remembered for
+    // callSync/sharingRule.js even after that audio is trimmed away.
+    const here = (entry) => entry.synced !== true;
+    if (item.received && patch.audio && [...(item.audio || []), ...patch.audio].some(here))
+      next.recordedHere = true;
     atomicJson(path.join(this.directory(id), "session.json"), next);
     return next;
   }
