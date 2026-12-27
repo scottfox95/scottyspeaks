@@ -8,7 +8,7 @@ One Mac, the Studio, is the **hub**: it passes calls between devices and enforce
 
 ## Who sends to whom
 
-The hub keeps one list of links, each in one direction: *MacBook sends to Studio*, *Studio sends to phone*. Sending and receiving are separate, so a device can send to none, one or several others and receive from none, one or several. A phone can only receive. The hub's settings show every device and what it sends to on one screen, and that is the only place links change. Other Macs show their own lines.
+The hub keeps one list of links, each in one direction: *MacBook sends to Studio*, *Studio sends to phone*. Sending and receiving are separate, so a device can send to none, one or several others and receive from none, one or several. A phone can only receive. Links change only in the hub's settings, under **Which calls are on which device**. Other Macs show their own lines.
 
 - **A sends to B** means calls *recorded on A* go to B. B never passes them on.
 - **A change B makes to that call** (notes, title, names) goes back to A only if B also sends to A. A then passes it to everyone it sends to. Otherwise the change stays on B.
@@ -17,6 +17,19 @@ The hub keeps one list of links, each in one direction: *MacBook sends to Studio
 - **One call:** on the Mac that recorded it, **Goes to** can be changed for that call alone, over the links.
 
 The hub checks the links on every request. A device is told only about calls meant for it. For any other call it gets the same "not found" as for one that doesn't exist, so not even a title or an id gets out.
+
+## Which calls are on which device
+
+The hub shows this as **Columns** (a column of calls per device, with each switch where its calls arrive) or as a **Map** (devices and arrows, with the picked device's calls beside it). Both show the same calls and change the same links.
+
+What the Studio can and can't list (`src/helpers/callSync/whereCalls.js`):
+
+- **By title:** calls in the Studio's own call list, on whichever device they also are.
+- **As a count only:** calls that passed through the Studio to other devices. The Studio could read those while it holds them, but doesn't show their titles.
+- **As a count only:** calls the Mac that recorded them has since kept or marked as work, even if a copy is still in the Studio's call list.
+- **Not at all:** calls that never left another Mac. That covers work calls, unanswered ones and kept ones, so another Mac's column says "Known here", not how many calls it has.
+
+"Waiting" means the device hasn't fetched the call, or for a phone, that it hasn't fully reached the Studio. "No longer updated" is a copy left behind after a link was turned off. A copy deleted or kept on another Mac disappears from its column at that Mac's next check.
 
 ## What the Studio holds in passing
 
@@ -60,7 +73,7 @@ The recorder writes about 460 MB an hour. Copies are 16-bit FLAC, about 135 MB a
 1. **Studio:** Call notes → settings → Sync → **Make this Mac the hub**. Keep ScottySpeaks open there.
 2. **Each other Mac:** install the version with sync, sign in to the same Tailscale network, enter the hub's address and code, and say whether it is your Mac or a work Mac (type "Aravo" as the work name).
 3. **Phone:** Tailscale on, open the link the hub shows, bookmark the page.
-4. **Studio:** under **Who sends to whom**, turn on the links you want. Nothing moves before this.
+4. **Studio:** under **Which calls are on which device**, turn on the links you want. Nothing moves before this.
 
 ## Known limits
 

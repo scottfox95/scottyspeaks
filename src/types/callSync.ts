@@ -24,8 +24,25 @@ export interface CallVersion {
   from: string;
   at: string;
 }
+/** Calls on one device that were recorded on `from`; null: a removed device. */
+export interface CallGroup {
+  from: string | null;
+  calls: {
+    id: string;
+    mark: "keep" | "work" | "ask" | "waiting" | "changes" | "old" | null;
+    /** Sent by a choice for this one call, not by a link. */
+    chosen: boolean;
+  }[];
+  /** Calls this Mac may only count. */
+  unlisted: number;
+  unlistedWaiting: number;
+}
+export interface WhereCalls {
+  calls: Record<string, { title: string; createdAt: string }>;
+  devices: Record<string, CallGroup[]>;
+}
 export interface CallSyncStatus {
-  mode: "off" | "hub" | "member";
+  mode:"off" | "hub" | "member";
   on: boolean;
   workMac: boolean | null;
   workName: string;
@@ -70,6 +87,8 @@ export interface CallSyncStatus {
 type Reply = Promise<MeetingResult<CallSyncStatus>>;
 export interface CallSyncAPI {
   status(): Reply;
+  /** The hub's overview. Null on any other Mac, or while sync isn't running. */
+  whereCalls(): Promise<MeetingResult<WhereCalls | null>>;
   becomeHub(): Reply;
   join(args: {
     address: string;

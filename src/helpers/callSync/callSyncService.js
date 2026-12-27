@@ -9,6 +9,7 @@ const { SyncHub } = require("./syncHub");
 const { SyncMember } = require("./syncMember");
 const { SHARING, unanswered } = require("./sharingRule");
 const { HUB, linked } = require("./links");
+const { whereCalls } = require("./whereCalls");
 const { tailnetAddress, isTailnetAddress } = require("./tailnet");
 const { transcriptText, toDocument, hash } = require("./callDocument");
 
@@ -392,6 +393,12 @@ class CallSyncService {
             }
           : null,
     };
+  }
+  // The hub's screen: which calls are on which device. Null anywhere else.
+  whereCalls() {
+    if (!this.hub) return null;
+    const { links, state } = this.files;
+    return whereCalls({ relay: this.hub.relay, calls: this.calls, links, state });
   }
   hubStatus(code) {
     const { counts, bytes } = this.hub?.relay.waiting() || { counts: {}, bytes: 0 };

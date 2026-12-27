@@ -67,6 +67,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
     ...Object.fromEntries(
       [
         "status",
+        "whereCalls",
         "becomeHub",
         "join",
         "setOn",

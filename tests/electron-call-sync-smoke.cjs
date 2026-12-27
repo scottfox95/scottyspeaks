@@ -282,7 +282,7 @@ async function runBoth() {
         () =>
           studio.ask(
             "js",
-            `document.querySelector('[aria-label=${JSON.stringify(label)}][aria-pressed]')?.getAttribute('aria-pressed')==='true'`
+            `document.querySelector('[aria-label=${JSON.stringify(label)}][role=switch]')?.ariaChecked==='true'`
           ),
         label
       );
@@ -301,7 +301,13 @@ async function runBoth() {
     assert.equal(here.notes, "Bring the ladders");
     assert.equal(here.recordedOn, "Studio");
     sameAudio(there.audio, here.audio);
-    step("A call from the hub reached the laptop with identical audio");
+    const column = (name) =>
+      studio.ask("js", `document.querySelector('[data-device=${name}]')?.innerText||''`);
+    await until(async () => {
+      const text = await column("Laptop");
+      return text.includes("From the hub") && !text.includes("Waiting");
+    }, "the call in the laptop's column on the hub");
+    step("A call from the hub reached the laptop with identical audio, and its column says so");
 
     await laptop.ask("addCall", { title: "Work call", notes: "Must not leave", seconds: 2 });
     await laptop.ask("addCall", { title: "Long call", notes: "Mine", seconds: 900 });
@@ -309,6 +315,7 @@ async function runBoth() {
     await sleep(4000);
     assert.equal(await studio.call("Work call"), undefined);
     assert.equal(await studio.call("Long call"), undefined);
+    assert.ok(!(await studio.has("Work call")) && !(await studio.has("Long call")));
     assert.equal(arriving(), 0);
     step("Unanswered calls sent nothing");
 

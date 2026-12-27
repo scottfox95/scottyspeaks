@@ -37,6 +37,7 @@ class SyncCalls {
       const audio = this.copies.present(item);
       const value = {
         id,
+        title: item.title,
         createdAt: item.createdAt,
         updatedAt: item.updatedAt,
         status: item.status,

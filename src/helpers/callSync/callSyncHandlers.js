@@ -126,6 +126,7 @@ function registerCallSyncHandlers({
   });
   const methods = {
     status: () => service.status(),
+    whereCalls: () => service.whereCalls(),
     becomeHub: () => service.becomeHub(),
     setLink: (args) => service.setLink(args),
     setDestinations: ({ id, to }) => service.setDestinations(id, to),
@@ -150,7 +151,13 @@ function registerCallSyncHandlers({
         )
           throw new Error("Call sync is available only in the control panel");
         const data = await method(args && typeof args === "object" ? args : {});
-        const own = ["status", "setSharing", "setDestinations", "resolveVersion"].includes(name);
+        const own = [
+          "status",
+          "whereCalls",
+          "setSharing",
+          "setDestinations",
+          "resolveVersion",
+        ].includes(name);
         return { success: true, data: own ? data : service.status() };
       } catch (error) {
         const message = String(error.message || error);

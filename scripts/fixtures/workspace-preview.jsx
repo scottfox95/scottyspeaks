@@ -186,6 +186,7 @@ const agentState = {
   configuration: { json: "{}", codex: "", claude: "" },
 };
 // ?sync=off (default), hub or work shows the call sync screens in that state.
+const previewQuery = new URLSearchParams(location.search);
 const syncListeners = new Set();
 const sync = {
   mode: "off",
@@ -219,7 +220,7 @@ const sampleHub = () => ({
       { from: "a", to: "hub" },
       { from: "a", to: "b" },
       { from: "c", to: "a" },
-    ].map((link) => ({ earlier: false, ...link })),
+    ].map((link) => ({ earlier: false, sample: true, ...link })),
     heldBytes: 212e6,
     devices: [
       { id: "hub", kind: "mac", name: "Studio", lastSeenAt: null, waiting: 0 },
@@ -244,9 +245,67 @@ const sampleHub = () => ({
         lastSeenAt: new Date(now - 9e7).toISOString(),
         waiting: 0,
       },
+      ...(previewQuery.get("devices") === "6"
+        ? [
+            { id: "d", kind: "mac", name: "Kitchen Mac mini" },
+            { id: "e", kind: "phone", name: "An older phone with a long name" },
+          ].map((device) => ({ ...device, lastSeenAt: new Date(now).toISOString(), waiting: 0 }))
+        : []),
     ],
   },
 });
+// Which sample calls are where. Like the real hub, it names a call only when
+// the call is in its own library. &calls=60 gives every Mac that many.
+const sampleTitles = [
+  "Quote from the tile shop",
+  "Podcast planning with Robin",
+  "Birthday surprise for Sam",
+  "Site walk with the builder",
+  "School fundraiser",
+  "Flight change with the airline",
+  "Garden plans, and what to do about the fence before the spring",
+];
+const samplesFrom = (id) =>
+  Array.from({ length: Number(previewQuery.get("calls")) || 3 }, (_, index) => ({
+    id: `${id}-${index}`,
+    from: id,
+    title: sampleTitles[(index + { hub: 0, a: 3, c: 5, d: 1 }[id]) % sampleTitles.length],
+    createdAt: new Date(now - (index * 26 + id.charCodeAt(0) % 9) * 36e5).toISOString(),
+    keep: id === "hub" && index === 2,
+    late: id === "hub" && index === 0,
+  }));
+const sampleWhere = () => {
+  if (!sync.hub || !sync.on) return null;
+  const { devices, links } = sync.hub;
+  const result = { calls: {}, devices: {} };
+  const initial = sampleHub().hub.links;
+  const has = (list, from, to) => list.find((link) => link.from === from && link.to === to);
+  const had = (call, to) => !call.keep && !!has(initial, call.from, to);
+  for (const device of devices)
+    result.devices[device.id] = devices
+      .filter((from) => from.kind === "mac")
+      .map((from) => {
+        const group = { from: from.id, calls: [], unlisted: 0, unlistedWaiting: 0 };
+        for (const call of samplesFrom(from.id)) {
+          let mark = call.keep ? "keep" : null;
+          if (from !== device) {
+            const link = has(links, from.id, device.id);
+            const sent = !call.keep && link && (link.earlier || link.sample);
+            const copy = had(call, device.id) && !(call.late && device.id === "a");
+            if (!sent && (!copy || device.kind === "phone")) continue;
+            mark = !sent ? "old" : copy || device.kind === "phone" ? null : "waiting";
+          }
+          if (from.id === "hub" || had(call, "hub")) {
+            result.calls[call.id] = { title: call.title, createdAt: call.createdAt };
+            group.calls.push({ id: call.id, mark, chosen: false });
+          } else if (mark === "waiting") group.unlistedWaiting++;
+          else group.unlisted++;
+        }
+        return group;
+      })
+      .filter((group) => group.calls.length + group.unlisted + group.unlistedWaiting);
+  return result;
+};
 const sampleMember = (workMac, workName) => ({
   mode: "member",
   on: true,
@@ -275,7 +334,7 @@ const syncChanged = (patch) => {
   syncListeners.forEach((listener) => listener());
   return ok(sync);
 };
-const syncScenario = new URLSearchParams(location.search).get("sync");
+const syncScenario = previewQuery.get("sync");
 if (syncScenario === "hub") {
   Object.assign(sync, sampleHub(), {
     calls: {
@@ -310,6 +369,7 @@ if (syncScenario === "hub") {
 }
 const sampleCallSync = {
   status: () => ok(sync),
+  whereCalls: () => ok(sampleWhere()),
   becomeHub: () => syncChanged(sampleHub()),
   join: ({ workMac, workName }) => syncChanged(sampleMember(workMac, workName)),
   setOn: ({ on }) => syncChanged({ on }),

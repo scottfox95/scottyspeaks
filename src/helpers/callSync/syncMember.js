@@ -552,6 +552,11 @@ class SyncMember {
       delete state.deletedOwn[id];
       this.files.saveState();
     }
+    for (const id of Object.keys(state.deletedCopies || {})) {
+      await this.tell("POST", `calls/${id}/received`, { declined: true });
+      delete state.deletedCopies[id];
+      this.files.saveState();
+    }
     for (const [id, known] of Object.entries(state.calls)) {
       const call = this.calls.summary(id);
       if (!call) continue;

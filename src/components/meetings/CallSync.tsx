@@ -4,6 +4,7 @@ import { Check, Laptop, Smartphone } from "lucide-react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Toggle } from "../ui/toggle";
+import { CallSyncWhere, type Direction } from "./CallSyncWhere";
 import type { Meeting, MeetingResult } from "../../types/meeting";
 import type { CallSharing, CallSyncStatus } from "../../types/callSync";
 
@@ -133,7 +134,13 @@ export function CallSyncSettings({
       </div>
       {status.mode === "off" && <Setup status={status} busy={busy} run={run} />}
       {status.mode === "hub" && status.hub && (
-        <Hub on={status.on} hub={status.hub} busy={busy} run={run} />
+        <Hub
+          on={status.on}
+          hub={status.hub}
+          work={status.workName || t("callSync.work")}
+          busy={busy}
+          run={run}
+        />
       )}
       {status.mode === "member" && status.member && (
         <Member status={status} member={status.member} busy={busy} run={run} />
@@ -317,11 +324,13 @@ function WorkName({
 function Hub({
   on,
   hub,
+  work,
   busy,
   run,
 }: {
   on: boolean;
   hub: NonNullable<CallSyncStatus["hub"]>;
+  work: string;
   busy: boolean;
   run: Run;
 }) {
@@ -406,7 +415,9 @@ function Hub({
           </Button>
         </div>
       )}
-      {hub.devices.length > 1 && <WhoSends hub={hub} disabled={busy || !listening} run={run} />}
+      {hub.devices.length > 1 && (
+        <WhoSends hub={hub} work={work} disabled={busy || !listening} run={run} />
+      )}
     </>
   );
 }
@@ -421,148 +432,92 @@ function useNames() {
 type HubStatus = NonNullable<CallSyncStatus["hub"]>;
 
 /** Every device, what it sends to, and the only place that changes. */
-function WhoSends({ hub, disabled, run }: { hub: HubStatus; disabled: boolean; run: Run }) {
+function WhoSends({
+  hub,
+  work,
+  disabled,
+  run,
+}: {
+  hub: HubStatus;
+  work: string;
+  disabled: boolean;
+  run: Run;
+}) {
   const { t, i18n } = useTranslation();
-  const names = useNames();
   const api = window.electronAPI.callSync!;
   // The direction being turned on or off, while it asks.
-  const [asking, setAsking] = useState<{ from: string; to: string } | null>(null);
-  const chip = useRef<HTMLButtonElement | null>(null);
-  const linked = (from: string, to: string) =>
-    hub.links.some((link) => link.from === from && link.to === to);
+  const [asking, setAsking] = useState<Direction | null>(null);
+  const asked = useRef<HTMLButtonElement | null>(null);
+  const from = hub.devices.find((device) => device.id === asking?.from);
+  const to = hub.devices.find((device) => device.id === asking?.to);
   const close = () => {
     setAsking(null);
-    chip.current?.focus();
+    asked.current?.focus();
   };
   const answer = (choice: { on: boolean; earlier?: boolean }) => {
     if (asking) void run(api.setLink({ ...asking, ...choice }));
     close();
   };
   return (
-    <section aria-labelledby="who-sends" data-who-sends className="flex max-w-2xl flex-col gap-3">
+    <section aria-labelledby="who-sends" data-who-sends className="flex flex-col gap-3">
       <div>
         <h3 id="who-sends" className="text-sm font-semibold">
-          {t("callSync.whoSends")}
+          {t("callSync.where.title")}
         </h3>
         <p className="mt-0.5 max-w-prose text-xs leading-relaxed text-muted-foreground">
-          {t("callSync.whoSendsHelp")}
+          {t("callSync.whoSendsHelp")} {t("callSync.where.help")}
         </p>
       </div>
-      <ul className="divide-y divide-border">
-        {hub.devices.map((device) => {
-          const Icon = device.kind === "phone" ? Smartphone : Laptop;
-          const from = hub.devices.filter((other) => linked(other.id, device.id));
-          const to = hub.devices.find(
-            (other) => asking?.from === device.id && other.id === asking.to
-          );
-          const earlier = hub.devices.filter((other) =>
-            hub.links.some(
-              (link) => link.from === device.id && link.to === other.id && link.earlier
-            )
-          );
-          return (
-            <li key={device.id} data-device={device.name} className="flex flex-col gap-2 py-3">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <span className="min-w-40 flex-1 font-medium [overflow-wrap:anywhere]">
-                  {device.lastSeenAt
-                    ? device.name
-                    : t("callSync.thisMac", { name: device.name })}
-                </span>
-                {device.lastSeenAt && (
-                  <>
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      {t("callSync.lastSeen", {
-                        time: new Date(device.lastSeenAt).toLocaleString(i18n.language, {
-                          month: "short",
-                          day: "numeric",
-                          hour: "numeric",
-                          minute: "2-digit",
-                        }),
-                      })}
-                    </span>
-                    <ConfirmButton
-                      label={t("callSync.remove")}
-                      ariaLabel={t("callSync.removeDevice", { name: device.name })}
-                      message={
-                        device.kind === "phone"
-                          ? t("callSync.removePhoneHelp")
-                          : t("callSync.removeMacHelp")
-                      }
-                      action={t("callSync.remove")}
-                      disabled={disabled}
-                      onConfirm={() => void run(api.removeDevice({ id: device.id }))}
-                    />
-                  </>
-                )}
-              </div>
-              <div className="flex flex-col gap-2 pl-7">
-                {device.kind === "mac" && (
-                  <div
-                    role="group"
-                    aria-label={`${device.name}: ${t("callSync.sendsTo")}`}
-                    className="flex flex-wrap items-center gap-2"
-                  >
-                    <span className="mr-1 text-xs text-muted-foreground">
-                      {t("callSync.sendsTo")}
-                    </span>
-                    {hub.devices
-                      .filter((other) => other.id !== device.id)
-                      .map((other) => {
-                        const on = linked(device.id, other.id);
-                        return (
-                          <DeviceChip
-                            key={other.id}
-                            on={on}
-                            name={other.name}
-                            label={t("callSync.linkName", { from: device.name, to: other.name })}
-                            disabled={disabled}
-                            onClick={(event) => {
-                              chip.current = event.currentTarget;
-                              setAsking({ from: device.id, to: other.id });
-                            }}
-                          />
-                        );
-                      })}
-                  </div>
-                )}
-                {to && (
-                  <LinkQuestion
-                    key={to.id}
-                    from={device.name}
-                    to={to.name}
-                    phone={to.kind === "phone"}
-                    on={linked(device.id, to.id)}
-                    disabled={disabled}
-                    onAnswer={answer}
-                    onCancel={close}
-                  />
-                )}
-                {earlier.length > 0 && (
-                  <p className="text-xs text-muted-foreground">
-                    {t("callSync.earlierTo", {
-                      devices: names(earlier.map((other) => other.name)),
-                    })}
-                  </p>
-                )}
-                <p className="text-xs text-muted-foreground">
-                  {[
-                    from.length
-                      ? t("callSync.receivesFrom", {
-                          devices: names(from.map((other) => other.name)),
-                        })
-                      : t("callSync.receivesNothing"),
-                    device.kind === "phone" && t("callSync.phoneOnly"),
-                    device.waiting > 0 && t("callSync.waitingFor", { total: device.waiting }),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+      <CallSyncWhere
+        hub={hub}
+        work={work}
+        disabled={disabled}
+        asking={asking}
+        question={
+          from &&
+          to && (
+            <LinkQuestion
+              key={`${from.id}>${to.id}`}
+              from={from.name}
+              to={to.name}
+              phone={to.kind === "phone"}
+              on={hub.links.some((link) => link.from === from.id && link.to === to.id)}
+              disabled={disabled}
+              onAnswer={answer}
+              onCancel={close}
+            />
+          )
+        }
+        onAsk={(direction, control) => {
+          asked.current = control;
+          setAsking(direction);
+        }}
+        about={(device) => (
+          <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs text-muted-foreground">
+            {device.lastSeenAt &&
+              t("callSync.lastSeen", {
+                time: new Date(device.lastSeenAt).toLocaleString(i18n.language, {
+                  month: "short",
+                  day: "numeric",
+                  hour: "numeric",
+                  minute: "2-digit",
+                }),
+              })}
+            <ConfirmButton
+              label={t("callSync.remove")}
+              ariaLabel={t("callSync.removeDevice", { name: device.name })}
+              message={
+                device.kind === "phone"
+                  ? t("callSync.removePhoneHelp")
+                  : t("callSync.removeMacHelp")
+              }
+              action={t("callSync.remove")}
+              disabled={disabled}
+              onConfirm={() => void run(api.removeDevice({ id: device.id }))}
+            />
+          </div>
+        )}
+      />
       <div className="flex max-w-prose flex-col gap-2 text-xs leading-relaxed text-muted-foreground">
         <p>{t("callSync.linkOffHelp")}</p>
         <p>
