@@ -248,11 +248,11 @@ function client(T, LANG) {
       const current = ++turn;
       const bones = waiting(results, mine);
       try {
-        const { calls } = await get(`/phone/calls?q=${encodeURIComponent(query.trim())}`);
+        const { calls, linked } = await get(`/phone/calls?q=${encodeURIComponent(query.trim())}`);
         clearTimeout(bones);
         if (mine !== page || current !== turn) return;
         if (!calls.length) {
-          results.replaceChildren(query.trim() ? el("p", { class: "quiet" }, T.noMatch) : state(T.emptyTitle, T.emptyBody));
+          results.replaceChildren(query.trim() ? el("p", { class: "quiet" }, T.noMatch) : linked ? state(T.emptyTitle, T.emptyBody) : state(T.unlinkedTitle, T.unlinkedBody));
           return;
         }
         const nodes = [];

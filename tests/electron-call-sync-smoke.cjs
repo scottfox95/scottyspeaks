@@ -224,7 +224,7 @@ async function runBoth() {
     );
   };
   const arriving = () => {
-    const folder = path.join(temp, "Studio/call-sync/incoming");
+    const folder = path.join(temp, "Studio/call-sync/held");
     return !fs.existsSync(folder)
       ? 0
       : fs
@@ -253,7 +253,7 @@ async function runBoth() {
     let laptop = await open("Laptop");
     await studio.press("Call note settings");
     await studio.press("Make this Mac the hub");
-    await until(() => studio.has("The hub keeps a copy"), "hub explanation");
+    await until(() => studio.has("The hub passes calls"), "hub explanation");
     await studio.press("Make this Mac the hub");
     await studio.press("Add a Mac");
     const code = await until(
@@ -269,6 +269,26 @@ async function runBoth() {
     await laptop.press("Connect");
     await until(() => laptop.has("Connected to Studio"), "laptop connected");
     step("Paired through the screens, over the Tailscale address");
+
+    // Links start off, so nothing moves until they are turned on, one way each.
+    await studio.ask("addCall", { title: "Before any link", notes: "Not sent" });
+    await sleep(4000);
+    assert.equal((await laptop.ask("calls")).length, 0);
+    assert.equal(arriving(), 0);
+    for (const label of ["Studio sends to Laptop", "Laptop sends to Studio"]) {
+      await studio.press(label);
+      await studio.press("From now on");
+      await until(
+        () =>
+          studio.ask(
+            "js",
+            `document.querySelector('[aria-label=${JSON.stringify(label)}][aria-pressed]')?.getAttribute('aria-pressed')==='true'`
+          ),
+        label
+      );
+    }
+    await until(() => laptop.has("Sends to Studio"), "the laptop shows its links");
+    step("Nothing moved until each direction was turned on, on the hub's screen");
 
     await studio.ask("addCall", { title: "From the hub", notes: "Bring the ladders", seconds: 4 });
     await studio.ask("addCall", { title: "Stays on the hub", notes: "Kept" });
@@ -356,6 +376,7 @@ async function runBoth() {
     );
     await sleep(3000);
     assert.equal(await again.call("Kept from the start"), undefined);
+    assert.equal(await laptop.call("Before any link"), undefined);
     step("“Keep on this Mac” stopped further changes leaving, and the work call never left");
     if (process.env.CALL_SYNC_SHOTS) {
       await again.ask("shot", path.join(process.env.CALL_SYNC_SHOTS, "e-hub.png"));

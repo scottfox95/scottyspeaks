@@ -1,9 +1,10 @@
-// The call library as sync sees it. Used by both the hub and members.
+// This Mac's call library as sync sees it.
 const fs = require("fs");
 const path = require("path");
 const { sharingDecision } = require("./sharingRule");
 const { toDocument, fingerprint, isBlank, hasSpeech, toItemPatch } = require("./callDocument");
 const { entryKey } = require("./audioCopies");
+const { audience } = require("./links");
 
 const ACTIVE = ["recording", "queued", "transcribing"];
 
@@ -40,6 +41,7 @@ class SyncCalls {
         updatedAt: item.updatedAt,
         status: item.status,
         sharing: item.sharing,
+        sendTo: item.sendTo,
         received: item.received === true,
         audio,
         keys: audio.map(entryKey).sort(),
@@ -56,6 +58,18 @@ class SyncCalls {
     const call = this.summary(id);
     if (!call) return { send: false, reason: "unreadable" };
     return sharingDecision(call, this.files.config);
+  }
+  // Where the links (or a choice for this one call) send a call recorded here,
+  // as last told by the hub: { to: [device ids], reason }.
+  destinations(id) {
+    const call = this.summary(id);
+    const { policy } = this.files.state;
+    if (!call || !policy) return { to: [], reason: "nowhere" };
+    return audience(
+      { from: policy.me, createdAt: call.createdAt, sendTo: call.sendTo },
+      policy.links,
+      policy.devices
+    );
   }
   // In use on this Mac right now: neither read for sending nor written to.
   busy(id) {
@@ -79,6 +93,7 @@ class SyncCalls {
         arrived.slice(index + 1).some((later) => later.file === file)
       )
     );
+    added.forEach((entry, index) => this.copies.remember(id, entry, arrived[index].manifest));
     const audio = [...(existing?.audio || []), ...added];
     const patch = {
       ...toItemPatch(document),

@@ -31,6 +31,8 @@ const PHONE_KEYS = [
   "untitled",
   "emptyTitle",
   "emptyBody",
+  "unlinkedTitle",
+  "unlinkedBody",
   "noMatch",
   "pastWeek",
   "allCalls",
@@ -96,6 +98,7 @@ function registerCallSyncHandlers({
     store,
     audioEvidence,
     vault: createVault(path.join(root, "token.enc"), safeStorage),
+    keyVault: createVault(path.join(root, "held-key.enc"), safeStorage),
     isBusy,
     isRecording: () => !!recorder.status().id,
     isAdvanced,
@@ -123,7 +126,9 @@ function registerCallSyncHandlers({
   });
   const methods = {
     status: () => service.status(),
-    becomeHub: (args) => service.becomeHub(args),
+    becomeHub: () => service.becomeHub(),
+    setLink: (args) => service.setLink(args),
+    setDestinations: ({ id, to }) => service.setDestinations(id, to),
     join: (args) => service.join(args),
     setOn: ({ on }) => service.setOn(on),
     leave: () => service.leave(),
@@ -145,7 +150,8 @@ function registerCallSyncHandlers({
         )
           throw new Error("Call sync is available only in the control panel");
         const data = await method(args && typeof args === "object" ? args : {});
-        return { success: true, data: name === "status" || name === "setSharing" || name === "resolveVersion" ? data : service.status() };
+        const own = ["status", "setSharing", "setDestinations", "resolveVersion"].includes(name);
+        return { success: true, data: own ? data : service.status() };
       } catch (error) {
         const message = String(error.message || error);
         return {

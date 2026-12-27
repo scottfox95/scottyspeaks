@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Laptop, Smartphone } from "lucide-react";
+import { Check, Laptop, Smartphone } from "lucide-react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Toggle } from "../ui/toggle";
@@ -152,30 +152,10 @@ export function CallSyncSettings({
   );
 }
 
-function IncludeEarlier({
-  count,
-  checked,
-  onChange,
-}: {
-  count: number;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  const { t } = useTranslation();
-  if (!count) return null;
-  return (
-    <label className="flex items-center gap-2 text-sm">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      {t("callSync.includeEarlier", { total: count })}
-    </label>
-  );
-}
-
 function Setup({ status, busy, run }: { status: CallSyncStatus; busy: boolean; run: Run }) {
   const { t } = useTranslation();
   const api = window.electronAPI.callSync!;
   const [step, setStep] = useState<"choose" | "hub" | "join">("choose");
-  const [earlier, setEarlier] = useState(false);
   const [address, setAddress] = useState("");
   const [code, setCode] = useState("");
   const [workMac, setWorkMac] = useState<boolean | null>(status.workMac);
@@ -204,13 +184,8 @@ function Setup({ status, busy, run }: { status: CallSyncStatus; busy: boolean; r
         <p className="max-w-prose text-xs leading-relaxed text-muted-foreground">
           {t("callSync.hubHelp")}
         </p>
-        <IncludeEarlier count={status.earlier} checked={earlier} onChange={setEarlier} />
         <div className="flex gap-2">
-          <Button
-            size="sm"
-            disabled={busy}
-            onClick={() => void run(api.becomeHub({ includeEarlier: earlier }))}
-          >
+          <Button size="sm" disabled={busy} onClick={() => void run(api.becomeHub())}>
             {t("callSync.makeHub")}
           </Button>
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => setStep("choose")}>
@@ -226,7 +201,7 @@ function Setup({ status, busy, run }: { status: CallSyncStatus; busy: boolean; r
         event.preventDefault();
         void run(
           // An unanswered "whose Mac" is refused with a sentence that says so.
-          api.join({ address, code, workMac: workMac!, workName, includeEarlier: earlier && !workMac })
+          api.join({ address, code, workMac: workMac!, workName })
         );
       }}
     >
@@ -280,9 +255,6 @@ function Setup({ status, busy, run }: { status: CallSyncStatus; busy: boolean; r
         </label>
       </fieldset>
       {workMac === true && <WorkName value={workName} onChange={setWorkName} />}
-      {workMac === false && (
-        <IncludeEarlier count={status.earlier} checked={earlier} onChange={setEarlier} />
-      )}
       <div className="flex gap-2">
         <Button
           size="sm"
@@ -362,7 +334,9 @@ function Hub({
             ? t("callSync.portBusy")
             : hub.state === "noTailscale"
               ? t("callSync.noTailscale")
-              : t("callSync.hubOn")}
+              : hub.state === "noKeychain"
+                ? t("callSync.noKeychain")
+                : t("callSync.hubOn")}
       </p>
       {!listening ? null : hub.code ? (
         <div className="flex max-w-prose flex-col gap-3 rounded-lg bg-card p-4 shadow-[var(--shadow-card)]">
@@ -426,47 +400,211 @@ function Hub({
           </Button>
         </div>
       )}
-      {hub.devices.length > 0 && (
-        <ul aria-label={t("callSync.devices")} className="max-w-prose divide-y divide-border">
-          {hub.devices.map((device) => (
-            <li key={device.id} className="flex flex-wrap items-center gap-3 py-2 text-sm">
-              {device.kind === "phone" ? (
-                <Smartphone className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              ) : (
-                <Laptop className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              )}
-              <span className="min-w-40 flex-1 truncate" title={device.name}>
-                {device.name}
-              </span>
-              <span className="shrink-0 text-xs text-muted-foreground">
-                {t("callSync.lastSeen", {
-                  time: new Date(device.lastSeenAt).toLocaleString(i18n.language, {
-                    month: "short",
-                    day: "numeric",
-                    hour: "numeric",
-                    minute: "2-digit",
-                  }),
-                })}
-              </span>
-              {on && (
-                <ConfirmButton
-                  label={t("callSync.remove")}
-                  ariaLabel={t("callSync.removeDevice", { name: device.name })}
-                  message={
-                    device.kind === "phone"
-                      ? t("callSync.removePhoneHelp")
-                      : t("callSync.removeMacHelp")
-                  }
-                  action={t("callSync.remove")}
-                  disabled={busy}
-                  onConfirm={() => void run(api.removeDevice({ id: device.id }))}
-                />
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      {hub.devices.length > 1 && <WhoSends hub={hub} disabled={busy || !listening} run={run} />}
     </>
+  );
+}
+
+/** Names as a sentence would list them. */
+function useNames() {
+  const { i18n } = useTranslation();
+  return (names: string[]) =>
+    new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(names);
+}
+
+type HubStatus = NonNullable<CallSyncStatus["hub"]>;
+
+/** Every device, what it sends to, and the only place that changes. */
+function WhoSends({ hub, disabled, run }: { hub: HubStatus; disabled: boolean; run: Run }) {
+  const { t, i18n } = useTranslation();
+  const names = useNames();
+  const api = window.electronAPI.callSync!;
+  // The direction being turned on, while it asks about earlier calls.
+  const [asking, setAsking] = useState<{ from: string; to: string } | null>(null);
+  const linked = (from: string, to: string) =>
+    hub.links.some((link) => link.from === from && link.to === to);
+  const turnOn = (earlier: boolean) => {
+    if (asking) void run(api.setLink({ ...asking, on: true, earlier }));
+    setAsking(null);
+  };
+  return (
+    <section aria-labelledby="who-sends" data-who-sends className="flex max-w-2xl flex-col gap-3">
+      <div>
+        <h3 id="who-sends" className="text-sm font-semibold">
+          {t("callSync.whoSends")}
+        </h3>
+        <p className="mt-0.5 max-w-prose text-xs leading-relaxed text-muted-foreground">
+          {t("callSync.whoSendsHelp")}
+        </p>
+      </div>
+      <ul className="divide-y divide-border">
+        {hub.devices.map((device) => {
+          const Icon = device.kind === "phone" ? Smartphone : Laptop;
+          const from = hub.devices.filter((other) => linked(other.id, device.id));
+          const to = hub.devices.find(
+            (other) => asking?.from === device.id && other.id === asking.to
+          );
+          return (
+            <li key={device.id} data-device={device.name} className="flex flex-col gap-2 py-3">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span className="min-w-40 flex-1 font-medium [overflow-wrap:anywhere]">
+                  {device.lastSeenAt
+                    ? device.name
+                    : t("callSync.thisMac", { name: device.name })}
+                </span>
+                {device.lastSeenAt && (
+                  <>
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      {t("callSync.lastSeen", {
+                        time: new Date(device.lastSeenAt).toLocaleString(i18n.language, {
+                          month: "short",
+                          day: "numeric",
+                          hour: "numeric",
+                          minute: "2-digit",
+                        }),
+                      })}
+                    </span>
+                    <ConfirmButton
+                      label={t("callSync.remove")}
+                      ariaLabel={t("callSync.removeDevice", { name: device.name })}
+                      message={
+                        device.kind === "phone"
+                          ? t("callSync.removePhoneHelp")
+                          : t("callSync.removeMacHelp")
+                      }
+                      action={t("callSync.remove")}
+                      disabled={disabled}
+                      onConfirm={() => void run(api.removeDevice({ id: device.id }))}
+                    />
+                  </>
+                )}
+              </div>
+              <div className="flex flex-col gap-2 pl-7">
+                {device.kind === "mac" && (
+                  <div
+                    role="group"
+                    aria-label={`${device.name}: ${t("callSync.sendsTo")}`}
+                    className="flex flex-wrap items-center gap-2"
+                  >
+                    <span className="mr-1 text-xs text-muted-foreground">
+                      {t("callSync.sendsTo")}
+                    </span>
+                    {hub.devices
+                      .filter((other) => other.id !== device.id)
+                      .map((other) => {
+                        const on = linked(device.id, other.id);
+                        return (
+                          <DeviceChip
+                            key={other.id}
+                            on={on}
+                            name={other.name}
+                            label={t("callSync.linkName", { from: device.name, to: other.name })}
+                            disabled={disabled}
+                            onClick={() => {
+                              setAsking(on ? null : { from: device.id, to: other.id });
+                              if (on)
+                                void run(
+                                  api.setLink({ from: device.id, to: other.id, on: false })
+                                );
+                            }}
+                          />
+                        );
+                      })}
+                  </div>
+                )}
+                {to && (
+                  <div
+                    role="group"
+                    aria-label={t("callSync.linkName", { from: device.name, to: to.name })}
+                    className="flex flex-wrap items-center gap-2 rounded-lg bg-card px-3 py-2 shadow-[var(--shadow-card)]"
+                  >
+                    <p className="mr-1 text-sm">
+                      {t("callSync.linkStart", { from: device.name, to: to.name })}
+                    </p>
+                    <Button size="sm" disabled={disabled} onClick={() => turnOn(false)}>
+                      {t("callSync.fromNow")}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={disabled}
+                      onClick={() => turnOn(true)}
+                    >
+                      {t("callSync.withEarlier")}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setAsking(null)}>
+                      {t("common.cancel")}
+                    </Button>
+                  </div>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  {[
+                    from.length
+                      ? t("callSync.receivesFrom", {
+                          devices: names(from.map((other) => other.name)),
+                        })
+                      : t("callSync.receivesNothing"),
+                    device.kind === "phone" && t("callSync.phoneOnly"),
+                    device.waiting > 0 && t("callSync.waitingFor", { total: device.waiting }),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="flex max-w-prose flex-col gap-2 text-xs leading-relaxed text-muted-foreground">
+        <p>{t("callSync.linkOffHelp")}</p>
+        <p>
+          {t("callSync.heldHelp")}{" "}
+          {hub.heldBytes > 0 &&
+            t("callSync.heldNow", {
+              size: new Intl.NumberFormat(i18n.language, {
+                style: "unit",
+                unit: hub.heldBytes < 1e9 ? "megabyte" : "gigabyte",
+                maximumFractionDigits: hub.heldBytes < 1e9 ? 0 : 1,
+              }).format(hub.heldBytes < 1e9 ? Math.ceil(hub.heldBytes / 1e6) : hub.heldBytes / 1e9),
+            })}
+        </p>
+      </div>
+    </section>
+  );
+}
+
+/** On or off for one device; the check mark says it without colour. */
+function DeviceChip({
+  on,
+  name,
+  label,
+  disabled,
+  onClick,
+}: {
+  on: boolean;
+  name: string;
+  label?: string;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      aria-label={label}
+      title={name}
+      disabled={disabled}
+      onClick={onClick}
+      className={`inline-flex h-8 max-w-56 items-center gap-1.5 rounded-full px-3 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 ${
+        on
+          ? "bg-primary text-primary-foreground"
+          : "bg-background text-muted-foreground shadow-[inset_0_0_0_1px_var(--color-border)] hover:text-foreground"
+      }`}
+    >
+      {on && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
+      <span className="truncate">{name}</span>
+    </button>
   );
 }
 
@@ -483,6 +621,7 @@ function Member({
 }) {
   const { t, i18n } = useTranslation();
   const api = window.electronAPI.callSync!;
+  const names = useNames();
   const [workName, setWorkName] = useState(status.workName);
   const hub = member.hubName || member.hubAddress;
   const message = !status.on
@@ -522,6 +661,19 @@ function Member({
             {t("callSync.syncNow")}
           </Button>
         )}
+      </div>
+      <div className="max-w-prose text-sm">
+        <p>
+          {member.sendsTo.length
+            ? t("callSync.sendsToDevices", { devices: names(member.sendsTo) })
+            : t("callSync.sendsNothing")}
+        </p>
+        <p>
+          {member.receivesFrom.length
+            ? t("callSync.receivesFrom", { devices: names(member.receivesFrom) })
+            : t("callSync.receivesNothing")}
+        </p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{t("callSync.changeOnHub", { hub })}</p>
       </div>
       {member.problems > 0 && (
         <p className="max-w-prose text-sm">
@@ -564,6 +716,7 @@ export function CallSyncRow({
   tab,
   disabled,
   onShare,
+  onDestinations,
   onVersion,
 }: {
   meeting: Meeting;
@@ -571,16 +724,42 @@ export function CallSyncRow({
   status: CallSyncStatus;
   disabled: boolean;
   onShare: (sharing: CallSharing) => void;
+  onDestinations: (to: string[] | null) => void;
   onVersion: (versionId: string, use: boolean) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const names = useNames();
+  const [choosing, setChoosing] = useState(false);
+  useEffect(() => setChoosing(false), [meeting.id]);
   const state = status.calls[meeting.id];
+  const goesTo = status.goesTo[meeting.id] || [];
+  const devices = names(
+    status.devices.filter((device) => goesTo.includes(device.id)).map((device) => device.name)
+  );
   const work = status.workName || t("callSync.work");
   // The title is always in view; notes and transcript versions go with their tab.
   const versions = (meeting.otherVersions || []).filter(
     ({ kind }) => kind === "title" || kind === tab
   );
-  const stays = state === "keep"|| state === "work" || state === "older";
+  const stays = state === "keep" || state === "work";
+  // Only the Mac that recorded a call decides where it goes.
+  const choosable =
+    !meeting.received && !stays && state !== "unreadable" && status.devices.length > 0;
+  const chooser = choosable && (
+    <Button
+      size="sm"
+      variant="ghost"
+      disabled={disabled}
+      aria-expanded={choosing}
+      onClick={() => setChoosing(!choosing)}
+    >
+      {t("callSync.choose")}
+    </Button>
+  );
+  const said =
+    !meeting.received && (state === "synced" || state === "waiting")
+      ? t(state === "synced" ? "callSync.goesTo" : "callSync.goesSoon", { devices })
+      : state && t(`callSync.state.${state}`, { work });
   return (
     <>
       {state === "ask" && (
@@ -591,7 +770,7 @@ export function CallSyncRow({
           <div className="min-w-48 flex-1">
             <p className="text-sm font-semibold">{t("callSync.question", { work })}</p>
             <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-              {t("callSync.questionHelp")}
+              {t("callSync.questionHelp")} {devices && t("callSync.questionGoes", { devices })}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -601,6 +780,7 @@ export function CallSyncRow({
             <Button size="sm" variant="outline" disabled={disabled} onClick={() => onShare("mine")}>
               {t("callSync.answerMine")}
             </Button>
+            {chooser}
           </div>
         </div>
       )}
@@ -610,8 +790,9 @@ export function CallSyncRow({
             {meeting.received && meeting.recordedOn && (
               <>{t("callSync.from", { device: meeting.recordedOn })} · </>
             )}
-            {t(`callSync.state.${state}`, { work })}
+            {said}
           </p>
+          {chooser}
           <Button
             size="sm"
             variant="ghost"
@@ -624,6 +805,53 @@ export function CallSyncRow({
                 ? t("callSync.stopSharing")
                 : t("callSync.keep")}
           </Button>
+        </div>
+      )}
+      {choosable && choosing && (
+        <div
+          data-call-destinations
+          className="flex flex-col gap-3 rounded-lg bg-card p-4 shadow-[var(--shadow-card)]"
+        >
+          <div
+            role="group"
+            aria-label={t("callSync.chooseTitle")}
+            className="flex flex-wrap items-center gap-2"
+          >
+            <span className="mr-1 text-sm">{t("callSync.chooseTitle")}</span>
+            {status.devices.map((device) => (
+              <DeviceChip
+                key={device.id}
+                on={goesTo.includes(device.id)}
+                name={device.name}
+                disabled={disabled}
+                onClick={() =>
+                  onDestinations(
+                    goesTo.includes(device.id)
+                      ? goesTo.filter((id) => id !== device.id)
+                      : [...goesTo, device.id]
+                  )
+                }
+              />
+            ))}
+          </div>
+          <p className="max-w-prose text-xs leading-relaxed text-muted-foreground">
+            {t("callSync.chooseHelp")}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => setChoosing(false)}>
+              {t("callSync.done")}
+            </Button>
+            {Array.isArray(meeting.sendTo) && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={disabled}
+                onClick={() => onDestinations(null)}
+              >
+                {t("callSync.sameAsOthers")}
+              </Button>
+            )}
+          </div>
         </div>
       )}
       {versions.map((version) => (

@@ -12,8 +12,6 @@ const DEFAULT_CONFIG = {
   // null until the person says whose Mac this is; treated as a work Mac.
   workMac: null,
   workName: "",
-  // Calls recorded before this moment stay put unless sent one at a time.
-  sendFrom: null,
   hubAddress: "",
   port: DEFAULT_PORT,
 };
@@ -44,9 +42,11 @@ class SyncFiles {
       deviceName: os.hostname().replace(/\.local$/i, "").slice(0, 60) || "Mac",
       ...readJson(this.path("config.json"), () => ({})),
     };
-    // calls:   id -> what was last agreed with the hub (member) or its version (hub)
+    // calls:   id -> what was last sent or fetched, to merge against
+    // policy:  this Mac's links and the other devices, as last told by the hub
     // deleted: id -> when it was deleted here, so it is never fetched again
     // audio:   id -> file -> checksum of the copy that is sent
+    // relay:   the hub's record of calls passing through (relay.js)
     this.state = {
       epoch: crypto.randomUUID(),
       calls: {},
@@ -54,7 +54,10 @@ class SyncFiles {
       audio: {},
       ...readJson(this.path("state.json"), () => ({})),
     };
-    this.devices = readJson(this.path("devices.json"), () => ({ list: [] })).list || [];
+    // Hub only: paired devices, and who sends to whom (links.js).
+    const { list, links } = readJson(this.path("devices.json"), () => ({}));
+    this.devices = list || [];
+    this.links = links || [];
   }
   path(...parts) {
     return path.join(this.root, ...parts);
@@ -71,10 +74,23 @@ class SyncFiles {
     atomicJson(this.path("state.json"), this.state);
   }
   saveDevices() {
-    atomicJson(this.path("devices.json"), { list: this.devices });
+    atomicJson(this.path("devices.json"), { list: this.devices, links: this.links });
   }
-  markDeleted(id) {
+  // This Mac stops being the hub: nothing is passed on from here any more.
+  dropHeld() {
+    delete this.state.relay;
+    this.state.epoch = crypto.randomUUID();
+    this.saveState();
+    this.clearHeld();
+  }
+  clearHeld() {
+    for (const name of ["held", "playing"])
+      fs.rmSync(this.path(name), { recursive: true, force: true });
+  }
+  // how: "leave" lets the hub finish delivering it, "stop" takes it back.
+  markDeleted(id, how) {
     this.state.deleted[id] = new Date().toISOString();
+    if (this.state.calls[id]?.offered) (this.state.deletedOwn ||= {})[id] = how;
     delete this.state.calls[id];
     delete this.state.audio[id];
     this.saveState();
@@ -82,7 +98,13 @@ class SyncFiles {
   }
   // Partial transfers nobody resumed, and prepared copies nobody fetched lately.
   // Both can be made again; the recordings themselves live in call-notes.
-  sweep({ now = Date.now(), incomingMs = 30 * 86400e3, outgoingMs = 7 * 86400e3 } = {}) {
+  // needed(id): copies a Mac is still to fetch from this hub, which stay.
+  sweep({
+    now = Date.now(),
+    incomingMs = 30 * 86400e3,
+    outgoingMs = 7 * 86400e3,
+    needed = () => false,
+  } = {}) {
     const remove = (file, age) => {
       try {
         if (now - fs.statSync(file).mtimeMs > age) fs.rmSync(file, { force: true });
@@ -91,6 +113,7 @@ class SyncFiles {
     for (const name of fs.readdirSync(this.path("incoming")))
       remove(this.incoming(name), incomingMs);
     for (const id of fs.readdirSync(this.path("outgoing"))) {
+      if (needed(id)) continue;
       const directory = this.path("outgoing", id);
       try {
         for (const name of fs.readdirSync(directory)) remove(path.join(directory, name), outgoingMs);

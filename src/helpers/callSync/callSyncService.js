@@ -1,18 +1,19 @@
-// Owns sync on this Mac: settings, the hub server or the member's schedule,
-// and what the app shows about it. No Electron in here, so tests and the phone
-// preview run it as is.
+// Owns sync on this Mac: settings, the hub server, the sync schedule, and what
+// the app shows about it. No Electron in here, so tests and the phone preview
+// run it as is.
+const crypto = require("crypto");
 const { SyncFiles } = require("./syncFiles");
 const { SyncCalls } = require("./syncCalls");
 const { AudioCopies } = require("./audioCopies");
 const { SyncHub } = require("./syncHub");
 const { SyncMember } = require("./syncMember");
 const { SHARING, unanswered } = require("./sharingRule");
+const { HUB, linked } = require("./links");
 const { tailnetAddress, isTailnetAddress } = require("./tailnet");
 const { transcriptText, toDocument, hash } = require("./callDocument");
 
 const EVERY_MS = 60000;
 const SWEEP_MS = 6 * 3600 * 1000;
-const EVERYTHING = "0000";
 
 class CallSyncService {
   constructor({
@@ -20,6 +21,7 @@ class CallSyncService {
     store,
     audioEvidence,
     vault, // { read(), write(token), clear() } for this Mac's own token
+    keyVault, // the same, for the key to what the hub holds in passing
     isBusy,
     isRecording,
     isAdvanced = () => true,
@@ -34,6 +36,7 @@ class CallSyncService {
     this.files = new SyncFiles(root);
     this.store = store;
     this.vault = vault;
+    this.keyVault = keyVault;
     this.isAdvanced = isAdvanced;
     this.onChange = onChange;
     this.onQuestion = onQuestion;
@@ -42,35 +45,43 @@ class CallSyncService {
     this.everyMs = everyMs;
     this.copies = new AudioCopies({ store, files: this.files });
     this.calls = new SyncCalls({ store, files: this.files, copies: this.copies, isBusy });
-    const shared = { files: this.files, calls: this.calls, copies: this.copies, store };
+    const shared = { files: this.files, copies: this.copies, store, isRecording, allowAddress };
     this.makeHub = () =>
       new SyncHub({
         ...shared,
         audioEvidence,
-        isRecording,
+        key: this.heldKey(),
         strings,
         onChange,
-        allowAddress,
+        // Something arrived that this Mac itself may be a receiver of.
+        onArrived: (device) => {
+          if (device.id !== HUB) void this.member?.sync();
+        },
         ...timing,
       });
-    this.makeMember = () =>
+    // On the hub, its own library syncs with a token that is never written down.
+    this.makeMember = (hub) =>
       new SyncMember({
         ...shared,
-        readToken: () => this.vault.read(),
-        isRecording,
+        calls: this.calls,
+        readToken: hub ? () => hub.token : () => this.vault.read(),
+        ...(hub ? { target: () => ({ host: this.listeningOn, port: this.port }) } : {}),
         onChange,
-        allowAddress,
         localAddress: address,
         ...timing,
       });
     this.hub = null;
     this.member = null;
-    this.hubState = "off"; // off | listening | noTailscale | portBusy
+    this.hubState = "off"; // off | listening | noTailscale | portBusy | noKeychain
     this.listeningOn = null;
     this.asked = new Set();
     this.questionsFrom = new Date().toISOString();
     this.queue = Promise.resolve();
-    store.deleteListeners.push((id) => this.files.markDeleted(id));
+    store.deleteListeners.push((id) => {
+      this.hub?.beforeDelete(id);
+      const kept = ["keep", "work"].includes(this.calls.summary(id)?.sharing);
+      this.files.markDeleted(id, kept ? "stop" : "leave");
+    });
   }
   get config() {
     return this.files.config;
@@ -79,12 +90,15 @@ class CallSyncService {
     return this.config.mode !== "off" && this.config.on && this.isAdvanced();
   }
   start() {
-    this.files.sweep();
+    const sweep = () =>
+      this.files.sweep({
+        needed: (id) => !!this.files.state.relay?.[id] && !!this.hub?.relay.pending(id).length,
+      });
     this.timer = setInterval(() => void this.tick(), this.everyMs);
     this.timer.unref?.();
-    this.sweeper = setInterval(() => this.files.sweep(), SWEEP_MS);
+    this.sweeper = setInterval(sweep, SWEEP_MS);
     this.sweeper.unref?.();
-    return this.tick();
+    return this.tick().finally(sweep);
   }
   async stop() {
     clearInterval(this.timer);
@@ -103,6 +117,18 @@ class CallSyncService {
     await member?.close();
     await hub?.stop();
   }
+  // The key to held calls. When it can't be read any more, what was held can't
+  // either: it is cleared, and the Macs are asked to send it again.
+  heldKey() {
+    try {
+      const key = Buffer.from(this.keyVault.read(), "base64");
+      if (key.length === 32) return key;
+    } catch {}
+    const key = crypto.randomBytes(32);
+    this.keyVault.write(key.toString("base64"));
+    this.files.clearHeld();
+    return key;
+  }
   // Brings what is running in line with the settings, then runs one pass.
   async tick() {
     await this.serial(async () => {
@@ -115,12 +141,19 @@ class CallSyncService {
           this.hubState = "noTailscale";
           return;
         }
-        const hub = this.makeHub();
+        let hub;
+        try {
+          hub = this.makeHub();
+        } catch {
+          this.hubState = "noKeychain";
+          return;
+        }
         try {
           this.port = (await hub.start(host, this.config.port)).port;
           this.hub = hub;
           this.listeningOn = host;
           this.hubState = "listening";
+          this.member = this.makeMember(hub);
         } catch {
           this.hubState = "portBusy";
         }
@@ -130,12 +163,12 @@ class CallSyncService {
     this.onChange();
     await this.member?.sync();
   }
-  // "Aravo or mine?" once per finished call: one nudge, then the call itself
-  // keeps showing the question.
+  // "Aravo or mine?" once per finished call that has somewhere to go: one
+  // nudge, then the call itself keeps showing the question.
   ask() {
     if (!this.active()) return;
     for (const id of this.calls.ids()) {
-      if (this.asked.has(id) || this.calls.decision(id).reason !== "ask") continue;
+      if (this.asked.has(id) || this.callState(id) !== "ask") continue;
       const call = this.calls.summary(id);
       if (call.blank || this.calls.busy(id) || call.updatedAt < this.questionsFrom) continue;
       this.asked.add(id);
@@ -144,21 +177,14 @@ class CallSyncService {
   }
 
   // ---- settings ----------------------------------------------------------
-  startPoint(includeEarlier) {
-    return includeEarlier === true ? EVERYTHING : new Date().toISOString();
-  }
-  async becomeHub({ includeEarlier } = {}) {
+  async becomeHub() {
     if (this.config.workMac === true) throw new Error("callSync.errors.workHub");
     await this.serial(() => this.halt());
-    this.files.setConfig({
-      mode: "hub",
-      on: true,
-      workMac: false,
-      sendFrom: this.startPoint(includeEarlier),
-    });
+    this.forgetAgreed();
+    this.files.setConfig({ mode: "hub", on: true, workMac: false });
     await this.tick();
   }
-  async join({ address, code, workMac, workName = "", includeEarlier } = {}) {
+  async join({ address, code, workMac, workName = "" } = {}) {
     if (typeof workMac !== "boolean") throw new Error("callSync.errors.chooseMac");
     const host = String(address || "").trim();
     if (!this.allowAddress(host)) throw new Error("callSync.errors.address");
@@ -173,6 +199,7 @@ class CallSyncService {
     }
     this.vault.write(reply.token);
     if (!workMac) this.holdUnanswered();
+    this.forgetAgreed();
     this.files.setConfig({
       mode: "member",
       on: true,
@@ -180,9 +207,18 @@ class CallSyncService {
       hubName: String(reply.hubName || "").slice(0, 60),
       workMac,
       workName: String(workName).trim().slice(0, 40),
-      sendFrom: this.startPoint(includeEarlier && !workMac),
     });
     void this.tick();
+  }
+  // Links belong to one pairing. Until the hub says otherwise, nothing goes
+  // anywhere.
+  forgetAgreed() {
+    const { state } = this.files;
+    delete state.policy;
+    delete state.hubEpoch;
+    delete state.deletedOwn;
+    state.calls = {};
+    this.files.saveState();
   }
   async setOn(on) {
     if (this.config.mode === "off") return;
@@ -191,13 +227,18 @@ class CallSyncService {
     if (!on) await this.serial(() => this.halt());
   }
   async leave() {
+    const hub = this.config.mode === "hub";
     await this.serial(() => this.halt());
-    if (this.config.mode === "hub") {
+    if (hub) {
       this.files.devices = [];
+      this.files.links = [];
       this.files.saveDevices();
+      this.files.dropHeld();
+      this.keyVault.clear();
     }
     this.vault.clear();
-    this.files.setConfig({ mode: "off", on: false, hubAddress: "", hubName: "", sendFrom: null });
+    this.forgetAgreed();
+    this.files.setConfig({ mode: "off", on: false, hubAddress: "", hubName: "" });
     this.onChange();
   }
   // Calls a work Mac never got an answer about stay unanswered when the Mac is
@@ -216,21 +257,29 @@ class CallSyncService {
     this.files.setConfig({
       workMac,
       ...(workName === undefined ? {} : { workName: String(workName).trim().slice(0, 40) }),
-      // Unanswered calls must not start leaving because the Mac was relabelled.
-      ...(this.config.workMac !== false && !workMac ? { sendFrom: new Date().toISOString() } : {}),
     });
     this.onChange();
   }
-  createCode(kind) {
+  runningHub() {
     if (!this.hub) throw new Error("callSync.errors.hubOff");
-    return this.hub.createCode(kind);
+    return this.hub;
+  }
+  createCode(kind) {
+    return this.runningHub().createCode(kind);
   }
   cancelCode() {
     this.hub?.cancelCode();
   }
   removeDevice(id) {
-    if (this.hub) this.hub.removeDevice(id);
+    this.runningHub().removeDevice(id);
     this.onChange();
+    void this.member.sync();
+  }
+  // Who sends to whom: one direction between two devices, on or off.
+  setLink({ from, to, on, earlier } = {}) {
+    this.runningHub().setLink({ from, to, on, earlier });
+    this.onChange();
+    void this.member.sync();
   }
   syncNow() {
     return this.tick();
@@ -240,6 +289,15 @@ class CallSyncService {
   setSharing(id, sharing) {
     if (!SHARING.includes(sharing)) throw new Error("Invalid choice");
     const item = this.store.update(id, { sharing });
+    this.onChange();
+    return item;
+  }
+  // Devices for this one call, over the links; null goes back to the links.
+  setDestinations(id, to) {
+    if (this.store.get(id).received) throw new Error("Only for calls recorded on this Mac");
+    const known = (this.files.state.policy?.devices || []).map((device) => device.id);
+    const sendTo = Array.isArray(to) ? known.filter((device) => to.includes(device)) : null;
+    const item = this.store.update(id, { sendTo });
     this.onChange();
     return item;
   }
@@ -269,49 +327,49 @@ class CallSyncService {
         : rest,
     });
   }
-  // What to say about each call: "synced", "waiting", "problem", or the reason
-  // it is staying here.
+  // What to say about each call: "synced", "waiting", "problem", or why it, or
+  // a change to it, is staying here.
   callState(id) {
-    const decision = this.calls.decision(id);
-    if (!decision.send) return decision.reason;
-    if (this.config.mode === "hub") return "synced";
-    if (this.member?.problems.has(id)) return "problem";
-    if (this.files.state.calls[id]?.gone) return "gone";
-    const known = this.files.state.calls[id];
-    if (!known) return "waiting";
     const call = this.calls.summary(id);
-    return JSON.stringify(known.base) === JSON.stringify(call.fingerprint) ? "synced" : "waiting";
+    const { reason, send } = this.calls.decision(id);
+    if (!send && reason !== "ask") return reason;
+    const { policy, calls } = this.files.state;
+    const known = calls[id];
+    if (call.received) {
+      if (!known?.origin || !linked(policy?.links || [], policy?.me, known.origin)) return "received";
+    } else {
+      const { reason: nowhere } = this.calls.destinations(id);
+      if (nowhere) return nowhere;
+    }
+    if (!send) return reason;
+    if (this.member?.problems.has(id)) return "problem";
+    const same = (print) => JSON.stringify(print) === JSON.stringify(call.fingerprint);
+    if (call.received)
+      return same(known.base) || (known.sent?.complete && same(known.sent.print))
+        ? "synced"
+        : "waiting";
+    return known?.complete && same(known.base) ? "synced" : "waiting";
   }
   status() {
     const { mode, on, workMac, workName, hubAddress, hubName, deviceName } = this.config;
-    const calls = this.active()
-      ? Object.fromEntries(this.calls.ids().map((id) => [id, this.callState(id)]))
-      : {};
+    const active = this.active();
+    const ids = active ? this.calls.ids() : [];
+    const { policy } = this.files.state;
     const code = this.hub?.activeCode();
     const problems = [...(this.member?.problems.values() || [])];
+    const names = (list) =>
+      list.map((id) => policy.devices.find((device) => device.id === id)?.name).filter(Boolean);
     return {
       mode,
       on,
       workMac,
       workName,
       deviceName,
-      calls,
-      earlier: this.store.index.ids.length,
-      hub:
-        mode === "hub"
-          ? {
-              state: this.hubState,
-              address: this.listeningOn,
-              port: this.port || this.config.port,
-              code: code ? { kind: code.kind, code: code.code, expiresAt: code.expiresAt } : null,
-              devices: this.files.devices.map(({ id, kind, name, lastSeenAt }) => ({
-                id,
-                kind,
-                name,
-                lastSeenAt,
-              })),
-            }
-          : null,
+      calls: Object.fromEntries(ids.map((id) => [id, this.callState(id)])),
+      // Where each call recorded here goes.
+      goesTo: Object.fromEntries(ids.map((id) => [id, this.calls.destinations(id).to])),
+      devices: policy?.devices || [],
+      hub: mode === "hub" ? this.hubStatus(code) : null,
       member:
         mode === "member"
           ? {
@@ -323,8 +381,35 @@ class CallSyncService {
               lastSyncAt: this.member?.lastSyncAt || null,
               problems: problems.length,
               diskFull: problems.includes("diskFull"),
+              sendsTo: policy
+                ? names(policy.links.filter((l) => l.from === policy.me).map((l) => l.to))
+                : [],
+              receivesFrom: policy
+                ? names(policy.links.filter((l) => l.to === policy.me).map((l) => l.from))
+                : [],
             }
           : null,
+    };
+  }
+  hubStatus(code) {
+    const { counts, bytes } = this.hub?.relay.waiting() || { counts: {}, bytes: 0 };
+    return {
+      state: this.hubState,
+      address: this.listeningOn,
+      port: this.port || this.config.port,
+      code: code ? { kind: code.kind, code: code.code, expiresAt: code.expiresAt } : null,
+      heldBytes: bytes,
+      links: this.files.links.map(({ from, to, earlier }) => ({ from, to, earlier })),
+      devices: [
+        { id: HUB, kind: "mac", name: this.config.deviceName, lastSeenAt: null },
+        ...this.files.devices,
+      ].map(({ id, kind, name, lastSeenAt }) => ({
+        id,
+        kind,
+        name,
+        lastSeenAt,
+        waiting: counts[id] || 0,
+      })),
     };
   }
 }

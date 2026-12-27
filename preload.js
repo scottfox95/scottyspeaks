@@ -76,7 +76,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
         "cancelCode",
         "removeDevice",
         "syncNow",
+        "setLink",
         "setSharing",
+        "setDestinations",
         "resolveVersion",
       ].map((name) => [name, (args) => ipcRenderer.invoke(`callSync:${name}`, args)])
     ),

@@ -1,9 +1,10 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { sharingDecision } = require("../src/helpers/callSync/sharingRule");
+const { sharingDecision, unanswered } = require("../src/helpers/callSync/sharingRule");
+const { audience } = require("../src/helpers/callSync/links");
 const { tailnetAddress, isTailnetAddress } = require("../src/helpers/callSync/tailnet");
 
-const own = { mode: "member", on: true, workMac: false, sendFrom: "2026-12-01T00:00:00.000Z" };
+const own = { mode: "member", on: true, workMac: false };
 const work = { ...own, workMac: true };
 const call = { createdAt: "2026-12-20T10:00:00.000Z", audio: [] };
 const reason = (item, config) => sharingDecision({ ...call, ...item }, config).reason;
@@ -17,11 +18,10 @@ test("a work Mac asks about every call and sends nothing until it is answered", 
 });
 
 test("keep and work marks win over everything, on every Mac", () => {
-  for (const config of [own, work, { ...own, sendFrom: "0000" }])
-    for (const sharing of ["keep", "work"]) {
-      assert.equal(sends({ sharing }, config), false);
-      assert.equal(sends({ sharing, received: true }, config), false);
-    }
+  for (const config of [own, work])
+    for (const sharing of ["keep", "work"])
+      for (const item of [{}, { received: true }, { sendTo: ["hub"] }])
+        assert.equal(sends({ sharing, ...item }, config), false);
 });
 
 test("anything unclear stays put", () => {
@@ -32,15 +32,10 @@ test("anything unclear stays put", () => {
   assert.equal(sends({ sharing: "mine" }, { ...own, on: false }), false);
   assert.equal(sends({ sharing: "mine" }, { ...own, mode: "off" }), false);
   assert.equal(sends({ sharing: "mine" }, undefined), false);
-  assert.equal(reason({}, { ...own, sendFrom: null }), "older");
-  assert.equal(reason({ createdAt: undefined }, own), "older");
 });
 
-test("on a personal Mac, new calls sync and earlier ones wait to be sent", () => {
-  assert.equal(sends({}, own), true);
-  assert.equal(reason({ createdAt: "2026-11-01T00:00:00.000Z" }, own), "older");
-  assert.equal(sends({ createdAt: "2026-11-01T00:00:00.000Z", sharing: "mine" }, own), true);
-  assert.equal(sends({ createdAt: "2020-01-01T00:00:00.000Z" }, { ...own, sendFrom: "0000" }), true);
+test("choosing devices for a call doesn't answer the work question", () => {
+  assert.equal(reason({ sendTo: ["hub"] }, work), "ask");
 });
 
 test("a call from elsewhere keeps syncing, but audio added on a work Mac asks first", () => {
@@ -48,7 +43,31 @@ test("a call from elsewhere keeps syncing, but audio added on a work Mac asks fi
   assert.equal(sends(received, work), true);
   const added = { ...received, audio: [...received.audio, { file: "take/system.caf" }] };
   assert.equal(reason(added, work), "ask");
+  assert.equal(unanswered({ ...call, ...added }), true);
   assert.equal(sends(added, own), true);
+});
+
+test("a call goes exactly where the links from its Mac point", () => {
+  const devices = ["hub", "a", "b", "phone"].map((id) => ({ id }));
+  const since = "2026-12-01T00:00:00.000Z";
+  const link = (from, to, extra) => ({ from, to, since, earlier: false, ...extra });
+  const from = (item, links) => audience({ ...call, from: "a", ...item }, links, devices);
+  assert.deepEqual(from({}, []), { to: [], reason: "nowhere" });
+  // Links pointing at a device, or between others, send nothing from it.
+  assert.deepEqual(from({}, [link("hub", "a"), link("b", "phone")]).to, []);
+  assert.deepEqual(from({}, [link("a", "hub")]).to, ["hub"]);
+  assert.deepEqual(from({}, [link("a", "hub"), link("a", "phone")]).to, ["hub", "phone"]);
+  // Only calls recorded since the link was turned on, unless earlier ones are included.
+  const old = { createdAt: "2026-11-01T00:00:00.000Z" };
+  assert.deepEqual(from(old, [link("a", "hub")]), { to: [], reason: "older" });
+  assert.deepEqual(from(old, [link("a", "hub"), link("a", "b", { earlier: true })]).to, ["b"]);
+  assert.deepEqual(from({ createdAt: undefined }, [link("a", "hub")]).to, []);
+  // A choice for one call replaces the links, both ways.
+  assert.deepEqual(from({ sendTo: ["b"] }, [link("a", "hub")]).to, ["b"]);
+  assert.deepEqual(from({ sendTo: [] }, [link("a", "hub")]), { to: [], reason: "nowhere" });
+  // Never back to itself, and never to a device that isn't paired.
+  assert.deepEqual(from({ sendTo: ["a", "gone", "hub"] }, []).to, ["hub"]);
+  assert.deepEqual(from({}, [link("a", "a"), link("a", "gone")]).to, []);
 });
 
 test("sync only uses a Tailscale tunnel address", () => {

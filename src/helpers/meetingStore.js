@@ -82,16 +82,6 @@ function renderMarkdown(meeting) {
       : meeting.transcript;
   return `---\nmeeting_id: ${meeting.id}\ndate: ${JSON.stringify(meeting.createdAt)}\nprovider: ${JSON.stringify(meeting.provider || "import")}\n---\n\n# ${title}\n\n## Notes\n\n${meeting.notes || ""}\n\n## Transcript\n\n${transcript || ""}\n`;
 }
-function excerptAround(texts, term) {
-  for (const text of texts) {
-    const at = (text || "").toLocaleLowerCase().indexOf(term);
-    if (at < 0) continue;
-    const from = at < 40 ? 0 : text.lastIndexOf(" ", at - 30) + 1;
-    return `${from ? "…" : ""}${text.slice(from, from + 160).trim()}`;
-  }
-  return "";
-}
-
 class MeetingStore {
   constructor(root) {
     fs.mkdirSync(root, { recursive: true, mode: 0o700 });
@@ -231,8 +221,7 @@ class MeetingStore {
       fs.closeSync(fd);
     }
   }
-  // excerpt: preview the words around the match instead of the call's start.
-  list({ query = "", excerpt = false } = {}) {
+  list({ query = "" } = {}) {
     if (typeof query !== "string" || query.length > 1000) throw new Error("Invalid call search");
     const terms = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
     return this.index.ids
@@ -254,9 +243,7 @@ class MeetingStore {
             provider,
             recordedDuration,
           } = item;
-          const preview =
-            (excerpt && terms.length && excerptAround([item.notes, item.transcript], terms[0])) ||
-            (item.notes?.trim() || item.transcript?.trim() || "").slice(0, 160);
+          const preview = (item.notes?.trim() || item.transcript?.trim() || "").slice(0, 160);
           return [
             {
               id: meetingId,

@@ -990,6 +990,16 @@ export default function MeetingsView() {
                         );
                       })
                     }
+                    onDestinations={(to) =>
+                      act(async () => {
+                        await flush();
+                        adopt(
+                          await unwrap(
+                            window.electronAPI.callSync!.setDestinations({ id: meeting.id, to })
+                          )
+                        );
+                      })
+                    }
                     onVersion={(versionId, use) =>
                       act(async () => {
                         await flush();

@@ -194,7 +194,8 @@ const sync = {
   workName: "",
   deviceName: "Sample Mac",
   calls: {},
-  earlier: calls.length,
+  goesTo: {},
+  devices: [],
   hub: null,
   member: null,
 };
@@ -202,14 +203,47 @@ const sampleHub = () => ({
   mode: "hub",
   on: true,
   workMac: false,
+  devices: [
+    { id: "a", kind: "mac", name: "Sample MacBook" },
+    { id: "c", kind: "mac", name: "Northwind laptop" },
+    { id: "b", kind: "phone", name: "iPhone" },
+  ],
   hub: {
     state: "listening",
     address: "100.64.0.1",
     port: 47832,
     code: null,
+    links: [
+      { from: "hub", to: "a" },
+      { from: "hub", to: "b" },
+      { from: "a", to: "hub" },
+      { from: "a", to: "b" },
+      { from: "c", to: "a" },
+    ].map((link) => ({ earlier: false, ...link })),
+    heldBytes: 212e6,
     devices: [
-      { id: "a", kind: "mac", name: "Sample MacBook", lastSeenAt: new Date(now).toISOString() },
-      { id: "b", kind: "phone", name: "iPhone", lastSeenAt: new Date(now - 9e7).toISOString() },
+      { id: "hub", kind: "mac", name: "Studio", lastSeenAt: null, waiting: 0 },
+      {
+        id: "a",
+        kind: "mac",
+        name: "Sample MacBook",
+        lastSeenAt: new Date(now - 26e6).toISOString(),
+        waiting: 3,
+      },
+      {
+        id: "c",
+        kind: "mac",
+        name: "Northwind laptop",
+        lastSeenAt: new Date(now).toISOString(),
+        waiting: 0,
+      },
+      {
+        id: "b",
+        kind: "phone",
+        name: "iPhone",
+        lastSeenAt: new Date(now - 9e7).toISOString(),
+        waiting: 0,
+      },
     ],
   },
 });
@@ -218,9 +252,16 @@ const sampleMember = (workMac, workName) => ({
   on: true,
   workMac,
   workName,
+  devices: [
+    { id: "hub", kind: "mac", name: "Studio" },
+    { id: "a", kind: "mac", name: "Sample MacBook" },
+    { id: "b", kind: "phone", name: "iPhone" },
+  ],
   member: {
     hubAddress: "100.64.0.1",
-    hubName: "Sample hub",
+    hubName: "Studio",
+    sendsTo: ["Studio", "iPhone"],
+    receivesFrom: [],
     health: "ok",
     busy: false,
     progress: null,
@@ -240,8 +281,9 @@ if (syncScenario === "hub") {
     calls: {
       "preview-planning": "synced",
       "preview-project": "waiting",
-      "preview-ideas": "keep",
+      "preview-ideas": "nowhere",
     },
+    goesTo: { "preview-project": ["a", "b"] },
   });
   Object.assign(calls[0], {
     received: true,
@@ -263,6 +305,7 @@ if (syncScenario === "hub") {
       "preview-project": "work",
       "preview-ideas": "older",
     },
+    goesTo: { "preview-planning": ["hub", "b"] },
   });
 }
 const sampleCallSync = {
@@ -281,6 +324,17 @@ const sampleCallSync = {
     syncChanged({
       hub: { ...sync.hub, devices: sync.hub.devices.filter((device) => device.id !== id) },
     }),
+  setLink: ({ from, to, on, earlier = false }) => {
+    const others = sync.hub.links.filter((link) => link.from !== from || link.to !== to);
+    const links = on ? [...others, { from, to, earlier }] : others;
+    return syncChanged({ hub: { ...sync.hub, links } });
+  },
+  setDestinations: ({ id, to }) => {
+    const goesTo = { ...sync.goesTo, [id]: to || ["b"] };
+    const state = sync.calls[id] === "ask" ? "ask" : goesTo[id].length ? "waiting" : "nowhere";
+    syncChanged({ goesTo, calls: { ...sync.calls, [id]: state } });
+    return ok(updateCall(id, { sendTo: to }));
+  },
   syncNow: () => ok(sync),
   setSharing: ({ id, sharing }) => {
     const state = sharing === "mine" ? "waiting" : sharing;

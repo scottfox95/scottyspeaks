@@ -658,6 +658,8 @@ Local call transcripts are split into speaker paragraphs by NVIDIA Nemotron 3 Di
 ### Call sync
 Design and what the user does: `docs/call-sync.md`. Code: `src/helpers/callSync/` (no Electron except `callSyncHandlers.js`), UI in `src/components/meetings/CallSync.tsx`.
 - **`sharingRule.js` is the only place that decides whether a call may leave a Mac.** The member asks it before every request that carries content; the hub and phone page ask it before serving. Never copy or bypass it. Anything unclear stays put, so a new state must be added there first.
+- **`links.js` decides where a call goes** (one direction per link, `sendTo` on a call overrides it). `audience()` is used by both the member and the hub. The hub checks it on every request (`relay.js`) and answers 404 for anything a device isn't meant to get. New devices have no links.
+- The hub is a relay: calls in transit are encrypted in `call-sync/held` (`heldFiles.js`) and deleted once every chosen Mac has them. The hub's own library is an ordinary `SyncMember` of its own hub. The ledger in `state.json` holds ids, dates and checksums, never titles or text.
 - Sync never deletes or replaces audio on another Mac, and conflicting text is kept in `otherVersions`. `saveKeepingBoth` in `meetingStore.js` is the same rule for the open editor.
 - It binds to and answers only `100.64.0.0/10` addresses (`tailnet.js`). Never log call ids with titles, names or text.
 - `npm run test:call-sync-ui` runs two Electron copies with made-up data over the real Tailscale address (hidden windows, stand-in keychain). `npm run preview:call-sync -- <empty folder>` serves the phone page with made-up calls. `preview:workspace` with `?sync=hub|work|off` shows the Mac screens.

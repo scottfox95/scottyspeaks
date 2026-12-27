@@ -1,6 +1,7 @@
-// THE rule for whether a call may leave this Mac. The member, the hub and the
-// phone page all ask this one function; nothing else decides. To change what a
-// work Mac may send, change it here (tests/call-sync-rule.test.cjs pins it).
+// THE rule for WHETHER a call may leave this Mac, asked before every request
+// that carries any of it. Nothing else decides, and no link or per-call choice
+// of devices can override it. To change what a work Mac may send, change it
+// here (tests/call-sync-rule.test.cjs pins it). WHERE it goes is links.js.
 //
 // call.sharing, set by the person:
 //   "keep"  keep on this Mac
@@ -25,10 +26,7 @@ function sharingDecision(call, config) {
     const recordedHere = (call.audio || []).some((entry) => entry.synced !== true);
     return workMac && recordedHere ? stays("ask") : { send: true, reason: "received" };
   }
-  if (workMac) return stays("ask");
-  // A missing or unreadable date compares false, so it stays.
-  if (!(Date.parse(call.createdAt) >= Date.parse(config.sendFrom))) return stays("older");
-  return { send: true, reason: "new" };
+  return workMac ? stays("ask") : { send: true, reason: "own" };
 }
 
 // Whether a work Mac would still be waiting for an answer about this call,

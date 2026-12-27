@@ -79,6 +79,59 @@ class AudioCopies {
       }
     });
   }
+  // What is known about an entry's sent copy, while its file is unchanged.
+  known(id, entry) {
+    const record = this.files.state.audio[id]?.[entry.file];
+    if (!record) return null;
+    try {
+      const stat = fs.statSync(confinedFile(this.store.directory(id), entry.file));
+      return record.bytes === stat.size && record.mtime === stat.mtimeMs ? record : null;
+    } catch {
+      return null;
+    }
+  }
+  // The library's entry holding exactly this audio, if there is one.
+  find(id, { key, sha256 }) {
+    if (!this.files.state.audio[id] || !this.store.index.ids.includes(id)) return undefined;
+    try {
+      return this.store
+        .get(id)
+        .audio.find(
+          (entry) => entryKey(entry) === key && this.known(id, entry)?.sha256 === sha256
+        );
+    } catch {
+      return undefined;
+    }
+  }
+  // The file that is sent for an entry, if it exists right now.
+  path(id, entry) {
+    const known = this.known(id, entry);
+    const source = path.join(this.store.directory(id), entry.file);
+    return known && record(known, source, this.compactPath(id, entryKey(entry)));
+  }
+  compactPath(id, key) {
+    return this.files.path("outgoing", id, `${key.replace("/", "_")}.flac`);
+  }
+  // An entry's line in the audio list, without making its copy again.
+  async manifest(id, entry) {
+    const record = this.known(id, entry);
+    return record ? this.line(entry, record) : (await this.prepare(id, entry)).manifest;
+  }
+  line(entry, { ext, size, sha256 }) {
+    const { source, offset } = entry;
+    return { key: entryKey(entry), ext, source, offset: offset || 0, size, sha256 };
+  }
+  // Audio that just arrived is already checksummed.
+  remember(id, entry, { ext, size, sha256 }) {
+    const stat = fs.statSync(path.join(this.store.directory(id), entry.file));
+    (this.files.state.audio[id] ||= {})[entry.file] = {
+      bytes: stat.size,
+      mtime: stat.mtimeMs,
+      ext,
+      size,
+      sha256,
+    };
+  }
   // { path, manifest } for the copy of one entry that is sent to other devices.
   async prepare(id, entry) {
     const lock = `${id}/${entry.file}`;
@@ -93,19 +146,12 @@ class AudioCopies {
     const source = confinedFile(this.store.directory(id), entry.file);
     const stat = fs.statSync(source);
     const key = entryKey(entry);
-    const compact = this.files.path("outgoing", id, `${key.replace("/", "_")}.flac`);
+    const compact = this.compactPath(id, key);
     const known = this.files.state.audio[id]?.[entry.file];
     const current = known && known.bytes === stat.size && known.mtime === stat.mtimeMs;
     const result = (file, record) => ({
       path: file,
-      manifest: {
-        key,
-        ext: record.ext,
-        source: entry.source,
-        offset: entry.offset || 0,
-        size: record.size,
-        sha256: record.sha256,
-      },
+      manifest: this.line(entry, record),
     });
     if (current) {
       const file = record(known, source, compact);

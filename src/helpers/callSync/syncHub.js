@@ -1,13 +1,20 @@
-// The hub: a small HTTP server on this Mac's Tailscale address. Paired Macs
-// send and fetch calls; paired phones read them. Every request except the
-// phone page itself and pairing needs a paired device's token.
+// The hub: a small HTTP server on this Mac's Tailscale address. It passes calls
+// between devices along the "who sends to whom" links. Every request except the
+// phone page itself and pairing needs a paired device's token, and every answer
+// about a call is checked against the links again (relay.js). A call that isn't
+// meant for a device looks exactly like one that doesn't exist.
+//
+// This Mac's own library is just another sender and receiver (links.js: HUB),
+// and goes through the same requests with a token that lives in memory.
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { ID, cleanDocument, fingerprint, hash, transcriptText } = require("./callDocument");
-const { cleanManifest, sha256File, entryKey, SHA } = require("./audioCopies");
-const { playbackInputs, confinedFile } = require("../audioEvidence");
+const { ID, cleanDocument, cleanPrint, hash, transcriptText } = require("./callDocument");
+const { cleanManifest, SHA } = require("./audioCopies");
+const { Relay } = require("./relay");
+const { HeldFiles } = require("./heldFiles");
+const { HUB } = require("./links");
 const { speakerLabels } = require("../../utils/meetingSpeakers.mjs");
 const { isTailnetAddress } = require("./tailnet");
 const { renderPhonePage } = require("./phonePage");
@@ -18,6 +25,7 @@ const CODE_TRIES = 5;
 const MAX_JSON = 64 * 1024 * 1024;
 const MAX_CHUNK = 16 * 1024 * 1024;
 const MIN_FREE = 2 * 1024 ** 3;
+const PLAYABLE_MS = 3600 * 1000;
 const COOKIE = "ss_calls";
 
 class HttpError extends Error {
@@ -28,6 +36,7 @@ class HttpError extends Error {
     this.extra = extra;
   }
 }
+const notFound = () => new HttpError(404, "notFound");
 const newCode = () =>
   Array.from({ length: 8 }, () => ALPHABET[crypto.randomInt(ALPHABET.length)]).join("");
 const normalizeCode = (value) =>
@@ -44,30 +53,41 @@ const same = (a, b) => {
 class SyncHub {
   constructor({
     files,
-    calls,
     copies,
     store,
     audioEvidence,
+    key,
     isRecording = () => false,
-    strings =() => ({}),
+    strings = () => ({}),
     onChange = () => {},
+    onArrived = () => {},
     allowAddress = isTailnetAddress,
     freeBytes = (directory) => {
       const stats = fs.statfsSync(directory);
       return stats.bavail * stats.bsize;
     },
-    settleMs = 120000,
     now = Date.now,
   }) {
-    Object.assign(this, { files, calls, copies, store, audioEvidence, strings, onChange });
-    Object.assign(this, { allowAddress, freeBytes, settleMs, now });
+    Object.assign(this, { files, copies, store, audioEvidence, isRecording, strings });
+    Object.assign(this, { onChange, onArrived, allowAddress, freeBytes, now });
+    this.held = new HeldFiles({ root: files.path("held"), key });
+    this.relay = new Relay({
+      files,
+      held: this.held,
+      inLibrary: (id, audio) => !!copies.find(id, audio),
+    });
     this.server = null;
     this.pairing = null;
-    this.isRecording = isRecording;
     this.uploading = new Set();
     this.connected = new Map(); // socket -> device id
+    this.texts = new Map(); // call id -> what the phone list and search need
+    this.playable = new Map();
+    this.token = crypto.randomBytes(32).toString("base64url");
+    this.self = { id: HUB, kind: "mac", tokenHash: hash(this.token) };
   }
   async start(host, port) {
+    this.clearPlayable();
+    this.relay.tidyAll();
     const server = http.createServer((request, response) => {
       this.handle(request, response).catch(() => response.destroy());
     });
@@ -79,17 +99,21 @@ class SyncHub {
     });
     server.on("error", () => {});
     this.server = server;
+    this.sweeper = setInterval(() => this.clearPlayable(PLAYABLE_MS), 5 * 60000);
+    this.sweeper.unref?.();
     return server.address();
   }
   async stop() {
     const server = this.server;
     this.server = null;
     this.pairing = null;
+    clearInterval(this.sweeper);
     if (!server) return;
     await new Promise((resolve) => {
       server.close(resolve);
       server.closeAllConnections();
     });
+    this.clearPlayable();
   }
 
   // ---- pairing -----------------------------------------------------------
@@ -105,6 +129,7 @@ class SyncHub {
     if (this.pairing && this.now() >= this.pairing.expiresAt) this.pairing = null;
     return this.pairing;
   }
+  // A new device starts with no links: it can't send or see anything yet.
   pair(kind, code, name) {
     const active = this.activeCode();
     if (!active || active.kind !== kind) throw new HttpError(403, "codeInvalid");
@@ -128,12 +153,35 @@ class SyncHub {
     return { device, token };
   }
   removeDevice(id) {
+    if (!this.files.devices.some((device) => device.id === id)) return;
     this.files.devices = this.files.devices.filter((device) => device.id !== id);
+    this.files.links = this.files.links.filter((link) => link.from !== id && link.to !== id);
     this.files.saveDevices();
-    // Whatever the device is sending or fetching right now ends here.
-    for (const [socket, owner] of this.connected) if (owner === id) socket.destroy();
-    for (const name of fs.readdirSync(this.files.path("incoming")))
-      if (name.startsWith(`${id}-`)) fs.rmSync(this.files.incoming(name), { force: true });
+    this.cut([id]);
+    this.relay.forgetDevice(id);
+    this.clearPlayable(PLAYABLE_MS);
+  }
+  // Ends whatever these devices are sending or fetching right now.
+  cut(ids) {
+    for (const [socket, owner] of this.connected) if (ids.includes(owner)) socket.destroy();
+  }
+  // Turns one direction between two devices on or off.
+  setLink({ from, to, on, earlier }) {
+    const sender = this.relay.device(from);
+    if (sender?.kind !== "mac" || !this.relay.device(to) || from === to)
+      throw new Error("Invalid devices");
+    this.files.links = this.files.links.filter((link) => link.from !== from || link.to !== to);
+    if (on === true)
+      this.files.links.push({
+        from,
+        to,
+        since: new Date(this.now()).toISOString(),
+        earlier: earlier === true,
+      });
+    this.files.saveDevices();
+    if (on !== true) this.cut([to]);
+    this.relay.tidyAll();
+    this.clearPlayable(PLAYABLE_MS);
   }
   authenticate(request, kind) {
     const bearer = /^Bearer ([\w-]{20,100})$/.exec(request.headers.authorization || "")?.[1];
@@ -142,7 +190,7 @@ class SyncHub {
     )?.[1];
     const token = kind === "phone" ? cookie : bearer;
     const digest = token ? hash(token) : "";
-    const device = this.files.devices.find(
+    const device = [this.self, ...this.files.devices].find(
       (entry) => entry.kind === kind && digest && same(entry.tokenHash, digest)
     );
     if (!device) throw new HttpError(401, "notPaired");
@@ -154,108 +202,8 @@ class SyncHub {
   }
   // Asked again after any wait: the device may have been removed meanwhile.
   stillPaired(device) {
-    if (!this.files.devices.includes(device)) throw new HttpError(401, "notPaired");
-  }
-
-  // ---- calls -------------------------------------------------------------
-  // Version of a call this hub may hand out, or null. The number moves when
-  // the call's content differs from what was last handed out.
-  version(id) {
-    if (this.files.state.deleted[id] || !this.calls.decision(id).send) return null;
-    const call = this.calls.summary(id);
-    const known = this.files.state.calls[id];
-    if (!call || (call.blank && !known) || this.calls.busy(id)) return null;
-    // A call finished moments ago waits, so there is time to mark it.
-    if (!known && !call.received && this.now() - Date.parse(call.updatedAt) < this.settleMs)
-      return null;
-    const content = hash([call.fingerprint, call.keys]);
-    if (known?.content !== content) {
-      this.files.state.calls[id] = { n: (known?.n || 0) + 1, content };
-      this.files.saveState();
-    }
-    return `${this.files.state.epoch}:${this.files.state.calls[id].n}`;
-  }
-  async manifest(id) {
-    const manifests = [];
-    for (const entry of this.calls.summary(id)?.audio || [])
-      manifests.push((await this.copies.prepare(id, entry)).manifest);
-    return manifests;
-  }
-  part(device, sha) {
-    if (!SHA.test(sha)) throw new HttpError(400, "badRequest");
-    return this.files.incoming(`${device.id}-${sha}.part`);
-  }
-  done(device, sha) {
-    return this.part(device, sha).replace(/\.part$/, ".done");
-  }
-  received(device, sha) {
-    if (fs.existsSync(this.done(device, sha))) return { received: null, complete: true };
-    const part = this.part(device, sha);
-    return { received: fs.existsSync(part) ? fs.statSync(part).size : 0, complete: false };
-  }
-  async upload(device, sha, url, request) {
-    const size = Number(url.searchParams.get("size"));
-    const offset = Number(url.searchParams.get("offset"));
-    const part = this.part(device, sha);
-    if (!Number.isSafeInteger(size) || size <= 0 || !Number.isSafeInteger(offset) || offset < 0)
-      throw new HttpError(400, "badRequest");
-    if (this.uploading.has(part)) throw new HttpError(423, "busy");
-    this.uploading.add(part);
-    try {
-      const state = this.received(device, sha);
-      if (state.complete) return state;
-      if (state.received !== offset) throw new HttpError(409, "offset", state);
-      if (this.freeBytes(this.files.root) < size - offset + MIN_FREE)
-        throw new HttpError(507, "diskFull");
-      let written = offset;
-      const output = await fs.promises.open(part, "a", 0o600);
-      try {
-        for await (const chunk of request) {
-          if (written + chunk.length > size || written + chunk.length - offset > MAX_CHUNK)
-            throw new HttpError(413, "tooLarge");
-          await output.appendFile(chunk);
-          written += chunk.length;
-        }
-      } finally {
-        // Bytes that arrived before a broken connection are kept for resuming.
-        await output.sync().catch(() => {});
-        await output.close();
-      }
-      if (written < size) return { received: written, complete: false };
-      if ((await sha256File(part)) !== sha) {
-        fs.rmSync(part, { force: true });
-        throw new HttpError(422, "checksum");
-      }
-      this.stillPaired(device);
-      fs.renameSync(part, this.done(device, sha));
-      return { received: size, complete: true };
-    } finally {
-      this.uploading.delete(part);
-    }
-  }
-  // Synchronous from the version check to the write, so a local edit can't
-  // slip in between and be overwritten.
-  accept(device, id, body) {
-    const document = cleanDocument(body.document);
-    const manifest = cleanManifest(body.audio);
-    if (document.id !== id) throw new HttpError(400, "badRequest");
-    if (this.files.state.deleted[id]) throw new HttpError(410, "gone");
-    const exists = this.calls.has(id);
-    if (exists) {
-      if (!this.calls.decision(id).send) throw new HttpError(410, "gone");
-      if (this.calls.busy(id)) throw new HttpError(423, "busy");
-      if (this.version(id) !== body.baseVersion) throw new HttpError(409, "changed");
-    }
-    const held = new Set(exists ? this.store.get(id).audio.map(entryKey) : []);
-    const arrived = manifest
-      .filter((entry) => !held.has(entry.key))
-      .map((entry) => ({ manifest: entry, file: this.done(device, entry.sha256) }));
-    const missing = arrived.filter(({ file }) => !fs.existsSync(file));
-    if (missing.length)
-      throw new HttpError(422, "missingAudio", { missing: missing.map((m) => m.manifest.sha256) });
-    this.calls.write(document, arrived);
-    this.onChange();
-    return { version: this.version(id) };
+    if (device !== this.self && !this.files.devices.includes(device))
+      throw new HttpError(401, "notPaired");
   }
 
   // ---- requests ----------------------------------------------------------
@@ -295,56 +243,267 @@ class SyncHub {
     const device = this.authenticate(request, "mac");
     // Recording comes first: Macs wait until it ends.
     if (this.isRecording()) throw new HttpError(423, "recording");
-    if (method === "GET" && parts[0] === "changes" && parts.length === 1) {
-      const calls = [];
-      for (const id of this.calls.ids()) {
-        const version = this.version(id);
-        if (version) calls.push({ id, version });
+    if (method === "GET" && parts[0] === "changes" && parts.length === 1)
+      return json(response, 200, this.relay.changesFor(device.id));
+    const [collection, id, part, item] = parts;
+    if (collection !== "calls" || !ID.test(id || "") || parts.length > 4) throw notFound();
+    const body = async (limit) => {
+      const value = await readJson(request, limit);
+      this.stillPaired(device);
+      return value;
+    };
+    const { relay } = this;
+    const entry = () => (Object.hasOwn(relay.entries, id) ? relay.entries[id] : undefined);
+    const receives = () => relay.audience(id).includes(device.id);
+
+    if (parts.length === 2) {
+      if (method === "PUT")
+        return json(response, 200, this.accept(device, id, await body(MAX_JSON)));
+      if (method === "GET") {
+        const document = receives() && this.held.readText(id, "call");
+        if (!document) throw notFound();
+        const { version, audio, includes } = entry();
+        return json(response, 200, {
+          version,
+          document,
+          audio,
+          origin: entry().origin,
+          includes: includes?.[device.id] || null,
+        });
       }
-      return json(response, 200, { epoch: this.files.state.epoch, calls });
-    }
-    if (parts[0] === "uploads" && parts.length === 2) {
-      const sha = parts[1];
-      if (method === "GET") return json(response, 200, this.received(device, sha));
-      if (method === "PUT") return json(response, 200, await this.upload(device, sha, url, request));
       if (method === "DELETE") {
-        fs.rmSync(this.part(device, sha), { force: true });
-        fs.rmSync(this.done(device, sha), { force: true });
+        if (entry()?.origin !== device.id) throw notFound();
+        // ?leave: deleted there, not taken back. What is complete here still
+        // goes to the devices it was meant for.
+        if (url.searchParams.has("leave")) relay.leave(id);
+        else this.stopCall(id);
         return json(response, 200, {});
       }
     }
-    if (parts[0] === "calls" && ID.test(parts[1] || "")) {
-      const id = parts[1];
-      if (method === "PUT" && parts.length === 2) {
-        const body = await readJson(request, MAX_JSON);
-        this.stillPaired(device);
-        return json(response, 200, this.accept(device, id, body));
-      }
+    if (parts.length === 3 && part === "received" && method === "POST") {
+      const { version, declined } = await body(4096);
+      if (typeof declined === "boolean" && (receives() || entry()?.got[device.id]))
+        relay.decline(id, device.id, declined);
+      else if (receives()) relay.received(id, device.id, version);
+      else throw notFound();
+      this.onChange();
+      return json(response, 200, {});
+    }
+    if (parts.length === 4 && part === "replies" && entry()?.origin === device.id) {
+      if (!Object.hasOwn(entry().replies, item) || !relay.replyReady(id, item)) throw notFound();
       if (method === "GET") {
-        if (!this.version(id)) throw new HttpError(404, "notFound");
-        if (parts.length === 2) {
-          // Preparing audio takes time. The list must belong to the version it
-          // is sent with, so a call that changed meanwhile is asked for again.
-          const version = this.version(id);
-          const audio = await this.manifest(id);
-          this.stillPaired(device);
-          const now = this.version(id);
-          if (!now) throw new HttpError(404, "notFound");
-          if (now !== version) throw new HttpError(423, "busy");
-          return json(response, 200, { version, document: this.calls.document(id), audio });
-        }
-        if (parts.length === 4 && parts[2] === "audio" && SHA.test(parts[3])) {
-          for (const entry of this.calls.summary(id)?.audio || []) {
-            const copy = await this.copies.prepare(id, entry);
-            this.stillPaired(device);
-            if (copy.manifest.sha256 !== parts[3]) continue;
-            if (!this.version(id)) throw new HttpError(404, "notFound");
-            return sendFile(request, response, copy.path, "application/octet-stream");
-          }
-        }
+        const text = this.held.readText(id, `from-${item}`);
+        if (!text) throw notFound();
+        return json(response, 200, { ...text, ...entry().replies[item] });
+      }
+      if (method === "POST") {
+        const { version } = await body(4096);
+        relay.replyTaken(id, item, version);
+        return json(response, 200, {});
       }
     }
-    throw new HttpError(404, "notFound");
+    if (parts.length === 4 && SHA.test(item)) {
+      if (part === "uploads" && method === "GET")
+        return json(response, 200, this.uploaded(device, id, item));
+      if (part === "uploads" && method === "PUT")
+        return json(response, 200, await this.upload(device, id, item, url, request));
+      if (part === "audio" && method === "GET") {
+        const allowed = () =>
+          (receives() ? entry().audio : [])
+            .concat(
+              entry()?.origin === device.id
+                ? Object.entries(entry().replies).flatMap(([from, reply]) =>
+                    relay.replyReady(id, from) ? reply.audio : []
+                  )
+                : []
+            )
+            .find((audio) => audio.sha256 === item);
+        const audio = allowed();
+        if (!audio) throw notFound();
+        const source = await this.source(id, audio);
+        this.stillPaired(device);
+        if (!source || !allowed()) throw notFound();
+        return sendFile(request, response, source, "application/octet-stream");
+      }
+    }
+    throw notFound();
+  }
+
+  // ---- taking calls in ---------------------------------------------------
+  // The Mac that recorded a call sends its newest version; a Mac that received
+  // it may send a change back when its own link allows that.
+  accept(device, id, body) {
+    const document = cleanDocument(body.document);
+    const audio = cleanManifest(body.audio);
+    if (document.id !== id) throw new HttpError(400, "badRequest");
+    const entry = Object.hasOwn(this.relay.entries, id) ? this.relay.entries[id] : undefined;
+    let reply;
+    if (!entry || entry.origin === device.id) {
+      const before = this.relay.audience(id);
+      reply = this.relay.put(device.id, document, audio, {
+        sendTo: cleanIds(body.sendTo),
+        includes: cleanIncludes(body.includes),
+      });
+      const after = this.relay.audience(id);
+      this.cut(before.filter((to) => !after.includes(to)));
+      if (!reply) throw new HttpError(403, "nowhere");
+    } else {
+      if (!this.relay.mayReply(id, device.id)) throw notFound();
+      reply = this.relay.reply(device.id, document, cleanPrint(body.base), audio);
+    }
+    this.onChange();
+    if (!reply.missing.length) this.onArrived(device);
+    return reply;
+  }
+  stopCall(id) {
+    const audience = this.relay.audience(id);
+    this.relay.stop(id);
+    this.cut(audience);
+    this.clearPlayable(PLAYABLE_MS);
+    this.onChange();
+  }
+  // This Mac's copy is about to be deleted: hold on to audio others still need
+  // from it. Synchronous, because the files go right after.
+  beforeDelete(id) {
+    if (!Object.hasOwn(this.relay.entries, id)) return;
+    for (const audio of this.relay.needed(id)) {
+      const entry = this.copies.find(id, audio);
+      const file = entry && !this.held.hasAudio(id, audio.sha256) && this.copies.path(id, entry);
+      if (file) this.held.keep(id, audio.sha256, file);
+    }
+  }
+  // The audio this device has announced and still has to send, or nothing.
+  expected(device, id, sha) {
+    const entry = Object.hasOwn(this.relay.entries, id) ? this.relay.entries[id] : undefined;
+    const find = (audio, missing) =>
+      missing.includes(sha) ? audio.find((item) => item.sha256 === sha) : undefined;
+    if (entry?.origin === device.id) return find(entry.audio, this.relay.missing(id));
+    if (entry?.replies[device.id] && this.relay.mayReply(id, device.id))
+      return find(entry.replies[device.id].audio, this.relay.replyMissing(id, device.id));
+  }
+  uploaded(device, id, sha) {
+    if (!this.expected(device, id, sha)) return { received: null, complete: true };
+    return { received: this.held.arrived(id, sha), complete: false };
+  }
+  async upload(device, id, sha, url, request) {
+    const offset = Number(url.searchParams.get("offset"));
+    if (!Number.isSafeInteger(offset) || offset < 0) throw new HttpError(400, "badRequest");
+    const audio = this.expected(device, id, sha);
+    if (!audio) throw notFound();
+    const { size } = audio;
+    const lock = `${id}/${sha}`;
+    if (this.uploading.has(lock)) throw new HttpError(423, "busy");
+    this.uploading.add(lock);
+    try {
+      const state = this.uploaded(device, id, sha);
+      if (state.received !== offset) throw new HttpError(409, "offset", state);
+      if (this.freeBytes(this.files.root) < size - offset + MIN_FREE)
+        throw new HttpError(507, "diskFull");
+      const written = await this.held.append(id, sha, offset, request, (total) => {
+        if (total > size || total - offset > MAX_CHUNK) throw new HttpError(413, "tooLarge");
+      });
+      if (written < size) return { received: written, complete: false };
+      const intact = await this.held.finish(id, sha);
+      this.relay.tidy(id);
+      this.stillPaired(device);
+      if (!intact) throw new HttpError(422, "checksum");
+      this.onChange();
+      this.onArrived(device);
+      return { received: size, complete: true };
+    } finally {
+      this.uploading.delete(lock);
+    }
+  }
+  // The bytes of one track: what is held, or the copy from this Mac's library.
+  async source(id, audio) {
+    if (this.held.hasAudio(id, audio.sha256)) return this.held.source(id, audio.sha256);
+    const entry = this.copies.find(id, audio);
+    if (!entry) return null;
+    const copy = await this.copies.prepare(id, entry);
+    return copy.manifest.sha256 === audio.sha256 ? fileSource(copy.path) : null;
+  }
+
+  // ---- phones ------------------------------------------------------------
+  // The calls this phone may see, newest first.
+  phoneCalls(device) {
+    const calls = [];
+    const texts = new Map();
+    for (const [id, { version }] of Object.entries(this.relay.entries)) {
+      if (!this.relay.phones(id).length) continue;
+      let known = this.texts.get(id);
+      if (known?.version !== version) {
+        const document = this.held.readText(id, "call");
+        if (!document) continue;
+        const { title, notes, createdAt, recordedOn, recordedDuration, speech } = document;
+        known = { id, version, title, notes, createdAt, recordedOn, recordedDuration };
+        known.transcript = speech.transcript;
+      }
+      texts.set(id, known);
+      if (this.relay.phones(id).includes(device.id)) calls.push(known);
+    }
+    this.texts = texts;
+    return calls.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+  // One mixed file for the phone's player. From this Mac's library when it has
+  // the call; otherwise a readable copy of what is held, deleted within the hour.
+  async playback(id) {
+    const { audio } = this.relay.entries[id];
+    const local = audio.map((track) => this.copies.find(id, track));
+    if (local.every(Boolean)) {
+      const inputs = audio.map(({ offset }, index) => ({ file: local[index].file, offset }));
+      return this.audioEvidence.prepare(this.store.directory(id), inputs);
+    }
+    const folder = this.files.path("playing", id);
+    const file = path.join(folder, `${hash(audio).slice(0, 32)}.mp3`);
+    if (!fs.existsSync(file)) {
+      if (!this.playable.has(file))
+        this.playable.set(
+          file,
+          this.makePlayable(id, audio, local, folder, file).finally(() =>
+            this.playable.delete(file)
+          )
+        );
+      await this.playable.get(file);
+    }
+    fs.utimesSync(file, new Date(), new Date());
+    return file;
+  }
+  async makePlayable(id, audio, local, folder, file) {
+    const work = path.join(folder, crypto.randomUUID());
+    fs.mkdirSync(work, { recursive: true, mode: 0o700 });
+    try {
+      const inputs = [];
+      for (const [index, track] of audio.entries()) {
+        const name = `track-${index}${track.ext}`;
+        if (this.held.hasAudio(id, track.sha256))
+          await this.held.extract(id, track.sha256, path.join(work, name));
+        else if (local[index])
+          await fs.promises.copyFile(
+            path.join(this.store.directory(id), local[index].file),
+            path.join(work, name)
+          );
+        else throw notFound();
+        inputs.push({ file: name, offset: track.offset });
+      }
+      fs.renameSync(await this.audioEvidence.prepare(work, inputs), file);
+    } finally {
+      fs.rmSync(work, { recursive: true, force: true });
+    }
+  }
+  // Removes readable copies older than `age`, and any for a call that no phone
+  // may play any more.
+  clearPlayable(age = 0) {
+    const root = this.files.path("playing");
+    if (!fs.existsSync(root)) return;
+    for (const id of fs.readdirSync(root)) {
+      const folder = path.join(root, id);
+      const all = !age || !this.relay.phones(id).length;
+      for (const name of all ? [] : fs.readdirSync(folder))
+        if (name.endsWith(".mp3") && Date.now() - fs.statSync(path.join(folder, name)).mtimeMs > age)
+          fs.rmSync(path.join(folder, name), { force: true });
+      if (all || !fs.readdirSync(folder).length)
+        fs.rmSync(folder, { recursive: true, force: true });
+    }
   }
   async phoneRequest(request, response, url, parts) {
     const { method } = request;
@@ -357,7 +516,7 @@ class SyncHub {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       return response.end(renderPhonePage({ nonce, ...this.strings() }));
     }
-    if (parts[0] !== "phone") throw new HttpError(404, "notFound");
+    if (parts[0] !== "phone") throw notFound();
     if (method === "POST" && parts[1] === "pair" && parts.length === 2) {
       // Simple cross-site posts can't carry this type without permission.
       if (!/^application\/json\b/.test(request.headers["content-type"] || ""))
@@ -371,70 +530,88 @@ class SyncHub {
       return json(response, 200, {});
     }
     const device = this.authenticate(request, "phone");
-    if (!["GET", "HEAD"].includes(method) || parts[1] !== "calls")
-      throw new HttpError(404, "notFound");
+    if (!["GET", "HEAD"].includes(method) || parts[1] !== "calls") throw notFound();
     if (parts.length === 2) {
       const query = (url.searchParams.get("q") || "").slice(0, 200);
       return json(response, 200, {
-        calls: this.store.list({ query, excerpt: true }).flatMap((call) =>
-          this.version(call.id)
-            ? [
-                {
-                  id: call.id,
-                  title: call.title,
-                  createdAt: call.createdAt,
-                  duration: call.recordedDuration || 0,
-                  preview: call.preview,
-                  from: call.recordedOn || this.files.config.deviceName,
-                },
-              ]
-            : []
-        ),
+        calls: search(this.phoneCalls(device), query),
+        linked: this.files.links.some((link) => link.to === device.id),
       });
     }
     const id = parts[2];
-    if (!ID.test(id) || !this.version(id)) throw new HttpError(404, "notFound");
-    const item = this.store.get(id);
+    const allowed = () => ID.test(id) && this.relay.phones(id).includes(device.id);
+    if (!allowed()) throw notFound();
     if (parts.length === 3) {
-      const labels = speakerLabels(item, this.strings().translate);
-      const timed = !item.transcriptEdited && item.segments?.length;
+      const document = this.held.readText(id, "call");
+      if (!document) throw notFound();
+      const { speech } = document;
+      const labels = speakerLabels(speech, this.strings().translate);
+      const timed = !speech.transcriptEdited && speech.segments.length;
+      const { audio } = this.relay.entries[id];
       return json(response, 200, {
         id,
-        title: item.title,
-        createdAt: item.createdAt,
-        duration: item.recordedDuration || 0,
-        from: (item.received && item.recordedOn) || this.files.config.deviceName,
-        notes: item.notes,
-        hasAudio: this.calls.summary(id).audio.length > 0,
+        title: document.title,
+        createdAt: document.createdAt,
+        duration: document.recordedDuration,
+        from: document.recordedOn,
+        notes: document.notes,
+        hasAudio: audio.length > 0 && audio.every((track) => this.relay.here(id, track)),
         transcript: timed
-          ? item.segments.map((s) => ({
+          ? speech.segments.map((s) => ({
               start: s.start,
               speaker: labels.get(s.speaker),
               text: s.text,
             }))
-          : transcriptText({ ...item, segments: [] })
+          : transcriptText({ ...speech, segments: [] })
               .split(/\n\s*\n/)
               .filter((text) => text.trim())
               .map((text) => ({ start: null, speaker: "", text })),
       });
     }
     if (parts.length === 4 && parts[3] === "audio") {
-      const directory = this.store.directory(id);
-      const present = new Set(this.calls.summary(id).audio.map((entry) => entry.file));
-      const inputs = playbackInputs(item).filter((input) => present.has(input.file));
-      const file = await this.audioEvidence.prepare(directory, inputs);
+      const file = await this.playback(id);
       this.stillPaired(device);
-      if (!this.version(id)) throw new HttpError(404, "notFound");
-      return sendFile(
-        request,
-        response,
-        confinedFile(directory, path.basename(file)),
-        "audio/mpeg"
-      );
+      if (!allowed()) throw notFound();
+      return sendFile(request, response, fileSource(file), "audio/mpeg");
     }
-    throw new HttpError(404, "notFound");
+    throw notFound();
   }
 }
+
+// Every word must appear somewhere in the call; the preview shows the first.
+function search(calls, query) {
+  const terms = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  return calls.flatMap((call) => {
+    const { id, title, notes, transcript, createdAt, recordedOn, recordedDuration } = call;
+    const text = `${title}\n${notes}\n${transcript}`.toLocaleLowerCase();
+    if (!terms.every((term) => text.includes(term))) return [];
+    const preview =
+      (terms.length && excerptAround([notes, transcript], terms[0])) ||
+      (notes.trim() || transcript.trim()).slice(0, 160);
+    return [{ id, title, createdAt, duration: recordedDuration, preview, from: recordedOn }];
+  });
+}
+function excerptAround(texts, term) {
+  for (const text of texts) {
+    const at = text.toLocaleLowerCase().indexOf(term);
+    if (at < 0) continue;
+    const from = at < 40 ? 0 : text.lastIndexOf(" ", at - 30) + 1;
+    return `${from ? "…" : ""}${text.slice(from, from + 160).trim()}`;
+  }
+  return "";
+}
+
+const cleanIds = (value) =>
+  Array.isArray(value)
+    ? value.filter((id) => typeof id === "string" && id.length <= 40).slice(0, 100)
+    : null;
+const cleanIncludes = (value) =>
+  Object.fromEntries(
+    Object.entries(value && typeof value === "object" ? value : {})
+      .filter(([id, version]) => id.length <= 40 && typeof version === "string")
+      .map(([id, version]) => [id, version.slice(0, 100)])
+      .slice(0, 100)
+  );
 
 function json(response, status, value) {
   const body = Buffer.from(JSON.stringify(value));
@@ -456,10 +633,19 @@ async function readJson(request, limit) {
   if (!value || typeof value !== "object") throw new HttpError(400, "badRequest");
   return value;
 }
-// One file, whole or a single byte range (resumed copies, and seeking on iOS).
-function sendFile(request, response, file, type) {
+// A file opened without following links; its bytes stay readable if it is
+// removed while it is being sent.
+function fileSource(file) {
   const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
-  const { size } = fs.fstatSync(fd);
+  return {
+    size: fs.fstatSync(fd).size,
+    open: (start, end) => fs.createReadStream(file, { fd, start, end }),
+    close: () => fs.closeSync(fd),
+  };
+}
+// One file, whole or a single byte range (resumed copies, and seeking on iOS).
+function sendFile(request, response, source, type) {
+  const { size } = source;
   let start = 0;
   let end = size - 1;
   let status = 200;
@@ -474,7 +660,7 @@ function sendFile(request, response, file, type) {
       }
     }
     if (!match || (!match[1] && !match[2]) || start > end || start >= size) {
-      fs.closeSync(fd);
+      source.close?.();
       response.writeHead(416, { "Content-Range": `bytes */${size}` });
       return response.end();
     }
@@ -487,10 +673,10 @@ function sendFile(request, response, file, type) {
     "Content-Length": end - start + 1,
   });
   if (request.method === "HEAD") {
-    fs.closeSync(fd);
+    source.close?.();
     return response.end();
   }
-  const stream = fs.createReadStream(file, { fd, start, end });
+  const stream = source.open(start, end);
   stream.on("error", () => response.destroy());
   response.on("close", () => stream.destroy());
   stream.pipe(response);

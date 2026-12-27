@@ -115,39 +115,67 @@ async function main() {
     throw new Error("That folder isn't empty and wasn't made by this script");
   fs.mkdirSync(root, { recursive: true });
   fs.writeFileSync(marker, "");
-  const store = new MeetingStore(path.join(root, "call-notes"));
-  if (!store.index.ids.length)
-    for (const { ago, lines, from, ...fields } of CALLS) {
-      const call = store.create();
-      store.update(call.id, {
-        ...fields,
-        createdAt: new Date(Date.now() - ago).toISOString(),
-        status: "ready",
-        ...(from ? { received: true, recordedOn: from } : {}),
-        ...(lines ? await speak(store, call.id, lines) : {}),
-      });
-    }
-  const service = new CallSyncService({
-    root: path.join(root, "call-sync"),
-    store,
-    audioEvidence: new AudioEvidence(),
-    vault: { read: () => "", write() {}, clear() {} },
-    isBusy: () => false,
-    isRecording: () => false,
-    strings: () => phoneStrings(i18nMain),
-    timing: { settleMs: 0 },
-  });
-  service.files.setConfig({ port: Number(port), deviceName: "Studio" });
-  await service.becomeHub({ includeEarlier: true });
-  if (!service.hub) throw new Error(`Not serving: ${service.hubState}`);
-  void service.start();
-  const { code } = service.createCode("phone");
-  const pair = service.hub.pair.bind(service.hub);
-  service.hub.pair = (...args) => {
-    service.hub.pairing = { kind: "phone", code, tries: 0, expiresAt: Date.now() + HOUR };
-    return pair(...args);
+  // Two made-up Macs: the hub, and one whose calls only pass through it.
+  const makeMac = async (name, calls) => {
+    const folder = path.join(root, name);
+    const store = new MeetingStore(path.join(folder, "call-notes"));
+    if (!store.index.ids.length)
+      for (const { ago, lines, ...fields } of calls) {
+        const call = store.create();
+        store.update(call.id, {
+          ...fields,
+          createdAt: new Date(Date.now() - ago).toISOString(),
+          status: "ready",
+          ...(lines ? await speak(store, call.id, lines) : {}),
+        });
+      }
+    const vault = (value = "") => ({
+      read: () => value,
+      write: (next) => (value = next),
+      clear: () => (value = ""),
+    });
+    const service = new CallSyncService({
+      root: path.join(folder, "call-sync"),
+      store,
+      audioEvidence: new AudioEvidence(),
+      vault: vault(),
+      keyVault: vault(),
+      isBusy: () => false,
+      isRecording: () => false,
+      strings: () => phoneStrings(i18nMain),
+      timing: { settleMs: 0 },
+    });
+    service.files.setConfig({ port: Number(port), deviceName: name });
+    return service;
   };
-  console.log(`http://${service.listeningOn}:${service.port}/#code=${code}`);
+  const studio = await makeMac(
+    "Studio",
+    CALLS.filter((call) => !call.from)
+  );
+  const macbook = await makeMac(
+    "MacBook",
+    CALLS.filter((call) => call.from).map(({ from, ...call }) => call)
+  );
+  await studio.becomeHub();
+  const { hub } = studio;
+  if (!hub) throw new Error(`Not serving: ${studio.hubState}`);
+  for (const { id } of [...studio.files.devices]) studio.removeDevice(id);
+  const { code: macCode } = studio.createCode("mac");
+  await macbook.join({ address: studio.listeningOn, code: macCode, workMac: false });
+  const from = ["hub", studio.files.devices.at(-1).id];
+  void studio.start();
+  void macbook.start();
+  const { code } = studio.createCode("phone");
+  const pair = hub.pair.bind(hub);
+  hub.pair = (...args) => {
+    hub.pairing = { kind: "phone", code, tries: 0, expiresAt: Date.now() + HOUR };
+    const paired = pair(...args);
+    for (const id of from)
+      studio.setLink({ from: id, to: paired.device.id, on: true, earlier: true });
+    void macbook.syncNow();
+    return paired;
+  };
+  console.log(`http://${studio.listeningOn}:${studio.port}/#code=${code}`);
 }
 
 main().catch((error) => {

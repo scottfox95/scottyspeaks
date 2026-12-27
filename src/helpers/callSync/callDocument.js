@@ -112,6 +112,30 @@ function fingerprint(document) {
   };
 }
 
+// A fingerprint from another device. Anything odd counts as "not agreed", which
+// at worst keeps a second version.
+function cleanPrint(value) {
+  const print = (entry) => (typeof entry === "string" ? entry.slice(0, 64) : "");
+  return {
+    ...Object.fromEntries(UNITS.map((unit) => [unit, print(value?.[unit])])),
+    versions: (Array.isArray(value?.versions) ? value.versions : [])
+      .slice(0, MAX_VERSIONS)
+      .map(print),
+  };
+}
+// The common ancestor when a device sends a second change based on the same
+// text as its first, and the first is still what stands here.
+function laterBase(base, last, local) {
+  if (!last) return base;
+  const here = fingerprint(local);
+  return {
+    ...Object.fromEntries(
+      UNITS.map((unit) => [unit, last[unit] === here[unit] ? last[unit] : base[unit]])
+    ),
+    versions: [...new Set([...base.versions, ...last.versions])],
+  };
+}
+
 const hasSpeech = (speech) => !!speech.transcript.trim() || speech.segments.length > 0;
 const isEmpty = (unit, value) => (unit === "speech" ? !hasSpeech(value) : !value.trim());
 
@@ -184,8 +208,9 @@ function mergeDocuments(local, remote, base, { from = "", at = new Date().toISOS
     });
   }
   const seen = new Set();
+  const current = { ...merged, transcript: transcriptText(merged.speech) };
   merged.versions = cleanVersions(versions).filter(
-    (entry) => !seen.has(entry.id) && seen.add(entry.id)
+    (entry) => entry.text !== current[entry.kind] && !seen.has(entry.id) && seen.add(entry.id)
   );
   return { document: merged, conflicts };
 }
@@ -212,6 +237,8 @@ module.exports = {
   UNITS,
   hash,
   cleanDocument,
+  cleanPrint,
+  laterBase,
   toDocument,
   fingerprint,
   isBlank,

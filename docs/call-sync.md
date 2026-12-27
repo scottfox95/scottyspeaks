@@ -25,7 +25,7 @@ Every call passes through the Studio, even when the Studio is not one of the rec
 - It is held **encrypted** in a separate folder, never appears in the Studio's call list, and is **deleted once every chosen Mac has it**. After that the hub keeps only the call's id, date, checksums and who received it. No title, no text.
 - The key is made on the Studio and protected by macOS. This keeps a held call out of sight and unreadable on disk. It does **not** make it secret from the Studio itself: the app there can open it, because it has to for phones.
 - A call for a Mac that is asleep waits until that Mac fetches it. The screen shows how much is waiting and for whom.
-- A phone reads straight from the Studio, so a call sent to a phone stays held for as long as that link is on. If the Studio also has the call, the phone plays the Studio's copy and the audio isn't stored twice. While a phone plays a held call, a readable copy exists for up to an hour.
+- A phone reads straight from the Studio, so a call sent to a phone stays held for as long as that link is on. If the Studio also has the call, the phone plays the Studio's copy and the audio isn't stored twice. To play a held call, the Studio makes a readable copy and removes it within about an hour of the last play.
 
 If a call must not touch the Studio at all, don't send it anywhere: mark it **Keep on this Mac**.
 
@@ -45,7 +45,7 @@ Marking a call after it has synced stops updates, takes it off the phone and del
 - Two minutes after a finished call was last changed, then within about a minute for edits. Macs don't exchange anything while either of them is recording.
 - A Mac that is asleep, offline or closed catches up at its next check. Audio resumes from the last byte that arrived. Each file is checked against its SHA-256, and a call appears only when all of its audio has arrived.
 - Two devices edit different parts: both edits are kept. Both edit the same part: one shows, and the other is kept beside it under **Another version**, to swap in or delete.
-- Deleting or trimming on one Mac never removes, replaces or shortens audio on another. A deleted call is not fetched again.
+- Deleting or trimming on one Mac never removes, replaces or shortens audio on another. A deleted call is not fetched again. Deleting a call on the Mac that recorded it doesn't recall it: what had fully reached the hub is still delivered. To take a call back, mark it **Keep on this Mac** first.
 
 ## Pairing
 
@@ -66,4 +66,5 @@ The recorder writes about 460 MB an hour. Copies are 16-bit FLAC, about 135 MB a
 
 - Nothing moves, and the phone page is down, while ScottySpeaks is closed on the Studio.
 - The work laptop needs Tailscale. If Aravo doesn't allow it there, that laptop can't join this way.
+- Deleting an old call on the Studio can leave the phone with its text but no audio.
 - No automatic removal of old audio yet.

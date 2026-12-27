@@ -3,14 +3,25 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
-const { makeMac, makeHub, join, samples } = require("./fixtures/callSync.cjs");
+const { makeMac, makeHub, join, link, settle, samples } = require("./fixtures/callSync.cjs");
 
 const only = (mac) => mac.store.get(mac.store.index.ids[0]);
+const has = (mac, call) => mac.store.index.ids.includes(call.id);
 const files = (directory) =>
-  fs
-    .readdirSync(directory, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => entry.name);
+  !fs.existsSync(directory)
+    ? []
+    : fs
+        .readdirSync(directory, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => path.join(entry.parentPath, entry.name));
+const held = (hub) => files(hub.service.files.path("held"));
+const audioFiles = (mac, call) =>
+  mac.store.get(call.id).audio.map((entry) => path.join(mac.store.directory(call.id), entry.file));
+const sameAudio = (a, b, call) => {
+  const [left, right] = [audioFiles(a, call), audioFiles(b, call)];
+  assert.equal(left.length, right.length);
+  left.forEach((file, index) => assert.ok(samples(file).equals(samples(right[index]))));
+};
 const speech = (text) => ({
   transcript: text,
   segments: [{ start: 0, end: 2, text, speaker: "microphone" }],
@@ -38,15 +49,35 @@ function request(port, method, route, { headers = {}, body } = {}) {
     sent.end(body);
   });
 }
+// A request as a paired Mac could make it by hand, past its own app's checks.
+const as = (mac, hub) => (method, route, value) =>
+  request(hub.service.port, method, `/sync/v1/${route}`, {
+    headers: { Authorization: `Bearer ${mac.vault.read()}` },
+    body: value && JSON.stringify(value),
+  });
+async function addPhone(hub) {
+  const { code } = hub.service.createCode("phone");
+  const paired = await request(hub.service.port, "POST", "/phone/pair", {
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code }),
+  });
+  const headers = { cookie: paired.headers["set-cookie"][0].split(";")[0] };
+  const get = (route, extra) =>
+    request(hub.service.port, "GET", route, { headers: { ...headers, ...extra } });
+  return {
+    id: hub.service.files.devices.at(-1).id,
+    headers,
+    get,
+    titles: async () => (await get("/phone/calls")).json().calls.map((call) => call.title),
+  };
+}
 
-test("a call travels both ways, to every Mac, with audio, transcript, notes and title", async (t) => {
+test("a call travels both ways with audio, transcript, notes and title", async (t) => {
   const hub = await makeHub(t);
   const laptop = makeMac(t, "MacBook");
-  const other = makeMac(t, "Mini");
   await join(laptop, hub);
-  await join(other, hub);
   const sent = laptop.addCall({ title: "Paint order", notes: "Two ladders", ...speech("Tuesday") });
-  await laptop.sync();
+  await settle(laptop, hub);
   const onHub = hub.store.get(sent.id);
   assert.equal(onHub.title, "Paint order");
   assert.equal(onHub.notes, "Two ladders");
@@ -54,29 +85,228 @@ test("a call travels both ways, to every Mac, with audio, transcript, notes and 
   assert.equal(onHub.status, "ready");
   assert.equal(onHub.recordedOn, "MacBook");
   assert.equal(onHub.createdAt, sent.createdAt);
-  await other.sync();
-  const third = other.store.get(sent.id);
-  assert.equal(third.title, "Paint order");
-  assert.equal(third.recordedOn, "MacBook");
   // The copy is compact and holds the same sound; the original is untouched.
-  assert.deepEqual(third.audio.map((entry) => path.extname(entry.file)), [".flac", ".flac"]);
-  for (const [index, entry] of third.audio.entries()) {
-    const copy = path.join(other.store.directory(sent.id), entry.file);
-    const original = path.join(laptop.store.directory(sent.id), sent.audio[index].file);
-    assert.ok(samples(copy).equals(samples(original)));
-    assert.ok(fs.statSync(copy).size < fs.statSync(original).size);
-  }
+  assert.deepEqual(onHub.audio.map((entry) => path.extname(entry.file)), [".flac", ".flac"]);
+  sameAudio(hub, laptop, sent);
+  const [copy, original] = [audioFiles(hub, sent)[0], audioFiles(laptop, sent)[0]];
+  assert.ok(fs.statSync(copy).size < fs.statSync(original).size);
   const back = hub.addCall({ title: "From the Studio" });
-  await laptop.sync();
+  await settle(hub, laptop);
   assert.equal(laptop.store.get(back.id).title, "From the Studio");
   assert.equal(laptop.store.get(back.id).status, "recorded");
-  // Settled: another round changes nothing anywhere.
-  const revisions = () => [hub, laptop, other].map((mac) => mac.store.list().map((c) => c.revision));
-  await other.sync();
+  sameAudio(hub, laptop, back);
+  assert.equal(laptop.service.status().calls[sent.id], "synced");
+  // Settled: more rounds change nothing, and nothing is left behind.
+  const revisions = () => [hub, laptop].map((mac) => mac.store.list().map((c) => c.revision));
   const before = revisions();
-  for (const mac of [laptop, other, laptop, other]) await mac.sync();
+  await settle(hub, laptop);
   assert.deepEqual(revisions(), before);
+  assert.deepEqual(held(hub), []);
   assert.deepEqual(files(hub.service.files.path("incoming")), []);
+});
+
+test("a new device sends nothing and is told nothing until a link is turned on", async (t) => {
+  const hub = await makeHub(t);
+  const laptop = makeMac(t, "MacBook");
+  await join(laptop, hub, { links: "none" });
+  const mine = laptop.addCall({ title: "On the laptop" });
+  const studio = hub.addCall({ title: "On the Studio" });
+  const phone = await addPhone(hub);
+  await settle(laptop, hub);
+  assert.deepEqual(hub.store.index.ids, [studio.id]);
+  assert.deepEqual(laptop.store.index.ids, [mine.id]);
+  assert.deepEqual(await phone.titles(), []);
+  assert.deepEqual(held(hub), []);
+  assert.equal(laptop.service.status().calls[mine.id], "nowhere");
+});
+
+test("each direction is its own choice, and calls are never passed on", async (t) => {
+  const hub = await makeHub(t);
+  const [work, home, mini] = ["Work laptop", "Home laptop", "Mini"].map((name) => makeMac(t, name));
+  for (const mac of [work, home, mini]) await join(mac, hub, { links: "none" });
+  link(hub, work, hub); // sends to the Studio, receives nothing
+  link(hub, home, work); // one laptop to the other, past the Studio
+  link(hub, home, mini);
+  link(hub, hub, mini);
+  const fromWork = work.addCall({ title: "From work" });
+  const fromHome = home.addCall({ title: "From home" });
+  const fromHub = hub.addCall({ title: "From the Studio" });
+  await settle(work, home, hub, mini);
+  const titles = (mac) => mac.store.list().map((call) => call.title).sort();
+  assert.deepEqual(titles(hub), ["From the Studio", "From work"]);
+  assert.deepEqual(titles(work), ["From home", "From work"]);
+  assert.deepEqual(titles(home), ["From home"]);
+  assert.deepEqual(titles(mini), ["From home", "From the Studio"]);
+  sameAudio(home, mini, fromHome);
+  assert.ok(has(mini, fromHub) && !has(mini, fromWork));
+});
+
+test("the hub refuses a Mac that asks for a call it isn't meant to get", async (t) => {
+  const hub = await makeHub(t);
+  const [laptop, other, outsider] = ["MacBook", "Mini", "Outsider"].map((n) => makeMac(t, n));
+  for (const mac of [laptop, other, outsider]) await join(mac, hub, { links: "none" });
+  link(hub, laptop, other);
+  const call = laptop.addCall({ title: "Only for the Mini" });
+  await laptop.sync();
+  await laptop.sync();
+  const ask = as(outsider, hub);
+  const missing = "11111111-1111-4111-8111-111111111111";
+  const real = Object.values(hub.service.files.state.relay)[0].audio[0].sha256;
+  const listed = await ask("GET", "changes");
+  assert.deepEqual(listed.json().calls, []);
+  assert.doesNotMatch(listed.buffer.toString(), new RegExp(`Only for|${call.id}`));
+  const document = { id: call.id, createdAt: call.createdAt, title: "Planted" };
+  const same = (id) => [
+    ["GET", `calls/${id}`],
+    ["DELETE", `calls/${id}`],
+    ["GET", `calls/${id}/audio/${real}`],
+    ["PUT", `calls/${id}/uploads/${real}?offset=0`, {}],
+    ["POST", `calls/${id}/received`, { version: "x" }],
+    ["POST", `calls/${id}/received`, { declined: false }],
+    ["GET", `calls/${id}/replies/${laptop.id}`],
+  ];
+  // Exactly the answer a call that doesn't exist gets.
+  for (const [index, [method, route, body]] of same(call.id).entries()) {
+    const answer = await ask(method, route, body);
+    assert.equal(answer.status, 404, route);
+    const [, elsewhere] = same(missing)[index];
+    assert.ok(answer.buffer.equals((await ask(method, elsewhere, body)).buffer), route);
+  }
+  assert.equal((await ask("PUT", `calls/${call.id}`, { document, audio: [] })).status, 404);
+  // Its own call has nowhere to go, so the hub won't take it either.
+  const own = { document: { ...document, id: missing }, audio: [] };
+  assert.equal((await ask("PUT", `calls/${missing}`, own)).status, 403);
+  // Not even when it names its own destinations by a device that isn't paired.
+  const forged = { ...own, sendTo: ["someone"] };
+  assert.equal((await ask("PUT", `calls/${missing}`, forged)).status, 403);
+  assert.equal(held(hub).some((file) => file.includes(missing)), false);
+  await other.sync();
+  assert.equal(only(other).title, "Only for the Mini");
+});
+
+test("the Studio holds a passing call encrypted, unlisted, and only until it is delivered", async (t) => {
+  const hub = await makeHub(t);
+  const [laptop, other] = [makeMac(t, "MacBook"), makeMac(t, "Mini")];
+  for (const mac of [laptop, other]) await join(mac, hub, { links: "none" });
+  link(hub, laptop, other);
+  const call = laptop.addCall({ title: "Passing secret title", ...speech("Passing secret words") });
+  await settle(laptop, hub);
+  assert.deepEqual(hub.store.index.ids, []);
+  assert.equal(held(hub).length, 3);
+  assert.deepEqual(hub.service.status().hub.devices.map((d) => d.waiting), [0, 0, 1]);
+  assert.ok(hub.service.status().hub.heldBytes > 0);
+  // Nothing readable anywhere in the sync folder: not the text, not the audio.
+  for (const file of files(hub.service.files.root)) {
+    const data = fs.readFileSync(file);
+    assert.equal(data.includes("Passing secret"), false, file);
+    assert.equal(data.includes("fLaC"), false, file);
+  }
+  // It survives the Studio being closed.
+  await hub.restart();
+  await settle(other);
+  sameAudio(laptop, other, call);
+  assert.deepEqual(held(hub), []);
+  assert.equal(hub.service.status().hub.heldBytes, 0);
+  // Later edits pass through the same way, without sending the audio again.
+  laptop.store.update(call.id, { notes: "Later" });
+  await laptop.sync();
+  assert.equal(held(hub).length, 1);
+  await other.sync();
+  assert.equal(other.store.get(call.id).notes, "Later");
+  assert.deepEqual(held(hub), []);
+});
+
+test("held calls are asked for again when they can't be opened any more", async (t) => {
+  const hub = await makeHub(t);
+  const [laptop, other] = [makeMac(t, "MacBook"), makeMac(t, "Mini")];
+  for (const mac of [laptop, other]) await join(mac, hub, { links: "none" });
+  link(hub, laptop, other);
+  const call = laptop.addCall();
+  await settle(laptop);
+  hub.keyVault.clear();
+  await hub.restart();
+  await other.sync();
+  assert.equal(has(other, call), false);
+  await settle(laptop, other);
+  sameAudio(laptop, other, call);
+});
+
+test("turning a link off stops calls that are waiting, and leaves what arrived", async (t) => {
+  const hub = await makeHub(t);
+  const [laptop, other] = [makeMac(t, "MacBook"), makeMac(t, "Mini")];
+  for (const mac of [laptop, other]) await join(mac, hub, { links: "none" });
+  link(hub, laptop, other);
+  const arrived = laptop.addCall({ title: "Arrived" });
+  await settle(laptop, other);
+  const waiting = laptop.addCall({ title: "Waiting" });
+  laptop.store.update(arrived.id, { notes: "Edited" });
+  await laptop.sync();
+  assert.notDeepEqual(held(hub), []);
+  link(hub, laptop, other, { on: false });
+  assert.deepEqual(held(hub), []);
+  await settle(other, laptop, other);
+  assert.equal(other.store.get(arrived.id).notes, "");
+  assert.equal(has(other, waiting), false);
+  assert.equal(laptop.service.status().calls[waiting.id], "nowhere");
+  // Turned on again, only calls from then on go, unless earlier ones are included.
+  hub.service.setLink({ from: laptop.id, to: other.id, on: true });
+  await settle(laptop, other);
+  assert.equal(has(other, waiting), false);
+  assert.equal(laptop.service.status().calls[waiting.id], "older");
+  hub.service.setLink({ from: laptop.id, to: other.id, on: true, earlier: true });
+  await settle(laptop, other);
+  assert.equal(other.store.get(waiting.id).title, "Waiting");
+  assert.equal(other.store.get(arrived.id).notes, "Edited");
+});
+
+test("a change goes back only when that direction is on, then reaches everyone", async (t) => {
+  const hub = await makeHub(t);
+  const [laptop, other] = [makeMac(t, "MacBook"), makeMac(t, "Mini")];
+  for (const mac of [laptop, other]) await join(mac, hub, { links: "none" });
+  link(hub, laptop, hub);
+  link(hub, laptop, other);
+  const call = laptop.addCall({ notes: "start" });
+  await settle(laptop, hub, other);
+  other.store.update(call.id, { notes: "From the Mini" });
+  await settle(other, laptop, hub);
+  assert.equal(laptop.store.get(call.id).notes, "start");
+  assert.equal(other.service.status().calls[call.id], "received");
+  // Past its own app's check, the hub still refuses.
+  const document = { id: call.id, createdAt: call.createdAt, notes: "Forced" };
+  assert.equal((await as(other, hub)("PUT", `calls/${call.id}`, { document, audio: [] })).status, 404);
+  link(hub, other, laptop);
+  await settle(other, laptop, hub);
+  for (const mac of [laptop, hub, other])
+    assert.equal(mac.store.get(call.id).notes, "From the Mini");
+  assert.equal(other.service.status().calls[call.id], "synced");
+  assert.deepEqual(held(hub), []);
+});
+
+test("one call can go somewhere else than the links say", async (t) => {
+  const hub = await makeHub(t);
+  const [laptop, other] = [makeMac(t, "MacBook"), makeMac(t, "Mini")];
+  for (const mac of [laptop, other]) await join(mac, hub, { links: "none" });
+  link(hub, laptop, hub);
+  await settle(laptop);
+  const elsewhere = laptop.addCall({ title: "Only the Mini" });
+  const nowhere = laptop.addCall({ title: "Nowhere" });
+  laptop.service.setDestinations(elsewhere.id, [other.id]);
+  laptop.service.setDestinations(nowhere.id, []);
+  await settle(laptop, hub, other);
+  assert.deepEqual(hub.store.index.ids, []);
+  assert.deepEqual(other.store.index.ids, [elsewhere.id]);
+  assert.equal(laptop.service.status().calls[nowhere.id], "nowhere");
+  // Changed after it was sent: no more updates that way.
+  laptop.service.setDestinations(elsewhere.id, []);
+  laptop.store.update(elsewhere.id, { notes: "Later" });
+  await settle(laptop, other);
+  assert.equal(other.store.get(elsewhere.id).notes, "");
+  // Back to the links.
+  laptop.service.setDestinations(elsewhere.id, null);
+  await settle(laptop, hub, other);
+  assert.equal(hub.store.get(elsewhere.id).notes, "Later");
+  assert.equal(other.store.get(elsewhere.id).notes, "");
+  assert.throws(() => hub.service.setDestinations(elsewhere.id, []));
 });
 
 test("local-only details never leave", async (t) => {
@@ -89,82 +319,126 @@ test("local-only details never leave", async (t) => {
     lastError: "local trouble",
     transcriptionCache: { version: 3, results: { a: 1 } },
   });
-  await laptop.sync();
+  await settle(laptop, hub);
   const text = fs.readFileSync(path.join(hub.store.directory(call.id), "session.json"), "utf8");
   assert.doesNotMatch(text, /Private|exportFolderId|local trouble|transcriptionCache/);
 });
 
-test("Keep on this Mac is respected by the member, the hub and the phone", async (t) => {
+test("Keep on this Mac is respected everywhere, before and after a call was sent", async (t) => {
   const hub = await makeHub(t);
-  const laptop = makeMac(t, "MacBook");
+  const [laptop, other] = [makeMac(t, "MacBook"), makeMac(t, "Mini")];
   await join(laptop, hub);
+  await join(other, hub, { links: "none" });
+  const phone = await addPhone(hub);
+  link(hub, laptop, other);
+  link(hub, laptop, phone);
+  link(hub, hub, phone);
+  await settle(laptop);
   const kept = laptop.addCall({ sharing: "keep" });
   const hubKept = hub.addCall({ sharing: "keep", title: "Hub only" });
-  await laptop.sync();
-  assert.equal(hub.store.index.ids.includes(kept.id), false);
-  assert.equal(laptop.store.index.ids.includes(hubKept.id), false);
-  const { code } = hub.service.createCode("phone");
-  const paired = await request(hub.service.port, "POST", "/phone/pair", {
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ code }),
-  });
-  const cookie = paired.headers["set-cookie"][0].split(";")[0];
-  const list = await request(hub.service.port, "GET", "/phone/calls", { headers: { cookie } });
-  assert.deepEqual(list.json().calls, []);
-  const direct = await request(hub.service.port, "GET", `/phone/calls/${hubKept.id}`, {
-    headers: { cookie },
-  });
-  assert.equal(direct.status, 404);
+  // Even with destinations chosen for the call itself.
+  laptop.service.setDestinations(kept.id, ["hub", phone.id]);
+  await settle(laptop, hub);
+  assert.ok(!has(hub, kept) && !has(laptop, hubKept));
+  assert.deepEqual(await phone.titles(), []);
+  assert.equal((await phone.get(`/phone/calls/${hubKept.id}`)).status, 404);
+  assert.deepEqual(held(hub), []);
+  // Marked later: what is held is deleted, the phone loses it, copies stay.
+  const late = laptop.addCall({ title: "Marked later" });
+  await settle(laptop, hub);
+  assert.deepEqual(await phone.titles(), ["Marked later"]);
+  laptop.service.setSharing(late.id, "keep");
+  laptop.store.update(late.id, { notes: "Private now" });
+  await settle(laptop, hub, other);
+  assert.deepEqual(await phone.titles(), []);
+  assert.deepEqual(held(hub), []);
+  assert.equal(has(other, late), false);
+  assert.equal(hub.store.get(late.id).notes, "");
 });
 
 test("a work Mac sends nothing until each call is answered, then only 'mine'", async (t) => {
   const hub = await makeHub(t);
   const laptop = makeMac(t, "Work laptop");
-  await join(laptop, hub, { workMac: true, workName: "Aravo", includeEarlier: true });
+  await join(laptop, hub, { workMac: true, workName: "Aravo" });
   const theirs = laptop.addCall({ title: "Work call" });
   const mine = laptop.addCall({ title: "Personal call" });
   const unanswered = laptop.addCall({ title: "Not answered" });
-  await laptop.sync();
+  // No link and no choice of devices gets a call past the question.
+  link(hub, laptop, hub, { earlier: true });
+  laptop.service.setDestinations(unanswered.id, ["hub"]);
+  await settle(laptop, hub);
   assert.deepEqual(hub.store.index.ids, []);
-  assert.deepEqual(files(hub.service.files.path("incoming")), []);
+  assert.deepEqual(hub.service.files.state.relay, {});
+  assert.deepEqual(held(hub), []);
   assert.equal(laptop.service.status().calls[unanswered.id], "ask");
   // Asked once each, not on every pass.
-  await laptop.sync();
   assert.deepEqual([...laptop.questions].sort(), [theirs.id, mine.id, unanswered.id].sort());
   laptop.service.setSharing(theirs.id, "work");
+  laptop.service.setDestinations(theirs.id, ["hub"]);
   laptop.service.setSharing(mine.id, "mine");
-  await laptop.sync();
+  await settle(laptop, hub);
   assert.deepEqual(hub.store.index.ids, [mine.id]);
   assert.equal(laptop.service.status().calls[theirs.id], "work");
   // Full member: calls from elsewhere arrive, and edits to them go back.
   const shared = hub.addCall({ title: "Studio call" });
-  await laptop.sync();
+  await settle(hub, laptop);
   laptop.store.update(shared.id, { notes: "Added at work" });
-  await laptop.sync();
+  await settle(laptop, hub);
   assert.equal(hub.store.get(shared.id).notes, "Added at work");
-  // Relabelling the Mac must not release the unanswered call.
+  // Recording more into that call on the work Mac asks again.
+  const extra = laptop.addCall({ sharing: "keep" }, [1]);
+  const [take] = laptop.store.get(extra.id).audio;
+  fs.cpSync(
+    path.join(laptop.store.directory(extra.id), path.dirname(take.file)),
+    path.join(laptop.store.directory(shared.id), path.dirname(take.file)),
+    { recursive: true }
+  );
+  laptop.store.update(shared.id, { audio: [...laptop.store.get(shared.id).audio, take] });
+  await settle(laptop, hub);
+  assert.equal(laptop.service.status().calls[shared.id], "ask");
+  // Relabelling the Mac must not release anything unanswered.
   laptop.service.setWorkMac({ workMac: false });
-  await laptop.sync();
-  assert.equal(hub.store.index.ids.includes(unanswered.id), false);
+  await settle(laptop, hub);
+  assert.equal(has(hub, unanswered), false);
+  assert.equal(hub.store.get(shared.id).audio.length, 2);
+  assert.equal(laptop.service.status().calls[unanswered.id], "ask");
+  // Nor does pairing it again as a personal Mac.
+  laptop.service.setWorkMac({ workMac: true });
+  await laptop.service.leave();
+  await join(laptop, hub, { workMac: false });
+  link(hub, laptop, hub, { earlier: true });
+  await settle(laptop, hub);
+  assert.ok(!has(hub, unanswered) && !has(hub, theirs));
+});
+
+test("a work Mac without a link isn't asked anything", async (t) => {
+  const hub = await makeHub(t);
+  const laptop = makeMac(t, "Work laptop");
+  await join(laptop, hub, { links: "none", workMac: true });
+  const call = laptop.addCall();
+  await settle(laptop);
+  assert.deepEqual(laptop.questions, []);
+  assert.equal(laptop.service.status().calls[call.id], "nowhere");
 });
 
 test("marking a call midway stops the copy and the hub drops what it had", async (t) => {
   const hub = await makeHub(t);
   const laptop = makeMac(t, "MacBook");
   await join(laptop, hub);
-  const call = laptop.addCall({}, [40]);
-  const member = laptop.service.member;
+  laptop.addCall({}, [40]);
+  const { member } = laptop.service;
   const json = member.json.bind(member);
   let chunks = 0;
   member.json = async (method, route, options) => {
-    if (method === "PUT" && route.startsWith("uploads/") && ++chunks === 2)
-      laptop.service.setSharing(call.id, "keep");
+    if (method === "PUT" && route.includes("/uploads/") && ++chunks === 2)
+      laptop.service.setSharing(laptop.store.index.ids[0], "keep");
     return json(method, route, options);
   };
   await laptop.sync();
   assert.equal(chunks, 2);
+  assert.deepEqual(held(hub), []);
+  await settle(hub);
   assert.deepEqual(hub.store.index.ids, []);
-  assert.deepEqual(files(hub.service.files.path("incoming")), []);
 });
 
 test("closing either app mid-copy resumes instead of starting over", async (t) => {
@@ -172,49 +446,46 @@ test("closing either app mid-copy resumes instead of starting over", async (t) =
   const laptop = makeMac(t, "MacBook");
   await join(laptop, hub);
   const call = laptop.addCall({ title: "Long call" }, [60]);
-  let member = laptop.service.member;
-  let json = member.json.bind(member);
+  const { member } = laptop.service;
+  const json = member.json.bind(member);
   let sent = 0;
   member.json = async (method, route, options) => {
     const reply = await json(method, route, options);
-    if (method === "PUT" && route.startsWith("uploads/") && ++sent === 2) void member.close();
+    if (method === "PUT" && route.includes("/uploads/") && ++sent === 2) void member.close();
     return reply;
   };
   await laptop.sync();
-  assert.deepEqual(hub.store.index.ids, []);
-  const partial = files(hub.service.files.path("incoming"));
-  assert.equal(partial.length, 1);
-  const already = fs.statSync(hub.service.files.incoming(partial[0])).size;
+  const [partial] = held(hub).filter((file) => file.endsWith(".part"));
+  const already = fs.statSync(partial).size - 16;
   assert.ok(already >= 2 * 64 * 1024);
+  await hub.sync();
+  assert.deepEqual(hub.store.index.ids, []); // half a call is never shown
   // The hub is closed too, and both come back.
   await hub.restart();
   const offsets = [];
-  laptop.store.update(call.id, {});
   await laptop.service.stop();
   laptop.boot();
-  const makeMember = laptop.service.makeMember;
+  const { makeMember } = laptop.service;
   laptop.service.makeMember = () => {
-    member = makeMember();
-    json = member.json.bind(member);
-    member.json = (method, route, options) => {
+    const next = makeMember();
+    const send = next.json.bind(next);
+    next.json = (method, route, options) => {
       const match = /offset=(\d+)/.exec(route);
       if (match) offsets.push(Number(match[1]));
-      return json(method, route, options);
+      return send(method, route, options);
     };
-    return member;
+    return next;
   };
   await laptop.service.start();
   assert.equal(offsets[0], already);
-  assert.equal(hub.store.get(call.id).title, "Long call");
-  assert.ok(
-    samples(path.join(hub.store.directory(call.id), hub.store.get(call.id).audio[0].file)).equals(
-      samples(path.join(laptop.store.directory(call.id), call.audio[0].file))
-    )
-  );
+  await hub.sync();
+  await hub.sync();
+  sameAudio(laptop, hub, call);
   // Same on the way down: a half-fetched file continues with a Range request.
   const other = makeMac(t, "Mini");
   await join(other, hub);
   const fetched = hub.addCall({ title: "Down" }, [60]);
+  await hub.sync();
   const down = other.service.member;
   const open = down.open.bind(down);
   let cut = false;
@@ -223,74 +494,116 @@ test("closing either app mid-copy resumes instead of starting over", async (t) =
     const response = await open(method, route, options);
     if (!route.includes("/audio/")) return response;
     ranges.push(options.headers.Range || null);
-    if (!cut) {
-      cut = true;
-      return Object.assign(
-        (async function* () {
-          for await (const chunk of response) {
-            yield chunk;
-            response.destroy();
-            throw new Error("cut");
-          }
-        })(),
-        { statusCode: response.statusCode }
-      );
-    }
-    return response;
+    if (cut) return response;
+    cut = true;
+    return Object.assign(
+      (async function* () {
+        for await (const chunk of response) {
+          yield chunk;
+          response.destroy();
+          throw new Error("cut");
+        }
+      })(),
+      { statusCode: response.statusCode }
+    );
   };
   await other.sync();
-  assert.equal(other.store.index.ids.includes(fetched.id), false);
+  assert.equal(has(other, fetched), false);
   await other.sync();
   assert.equal(ranges[0], null);
   assert.match(ranges[1], /^bytes=[1-9]\d*-$/);
   assert.equal(other.store.get(fetched.id).title, "Down");
 });
 
-test("two edits to the same notes keep both; edits to different parts just merge", async (t) => {
+test("an upload that arrived whole but unchecked is finished, not stuck", async (t) => {
   const hub = await makeHub(t);
   const laptop = makeMac(t, "MacBook");
-  const other = makeMac(t, "Mini");
   await join(laptop, hub);
-  await join(other, hub);
-  const call = laptop.addCall({ title: "Plan", notes: "start" }, []);
+  const call = laptop.addCall();
+  const { held: storage } = hub.service.hub;
+  const finish = storage.finish.bind(storage);
+  storage.finish = async () => {
+    throw new Error("closed at the worst moment");
+  };
   await laptop.sync();
-  await other.sync();
+  assert.ok(held(hub).some((file) => file.endsWith(".part")));
+  storage.finish = finish;
+  await settle(laptop, hub);
+  sameAudio(laptop, hub, call);
+});
+
+test("two tracks with the same bytes both arrive, in both directions", async (t) => {
+  const hub = await makeHub(t);
+  const laptop = makeMac(t, "MacBook");
+  await join(laptop, hub);
+  const twins = [laptop, hub].map((mac) => {
+    const call = mac.addCall();
+    const [first, second] = audioFiles(mac, call);
+    fs.copyFileSync(first, second);
+    return call;
+  });
+  await settle(laptop, hub);
+  for (const call of twins) sameAudio(laptop, hub, call);
+});
+
+test("two edits to the same notes keep both; edits to different parts just merge", async (t) => {
+  const hub = await makeHub(t);
+  const [laptop, other] = [makeMac(t, "MacBook"), makeMac(t, "Mini")];
+  for (const mac of [laptop, other]) await join(mac, hub, { links: "none" });
+  link(hub, laptop, other);
+  link(hub, laptop, hub);
+  link(hub, other, laptop);
+  const everyone = [hub, laptop, other];
+  const call = laptop.addCall({ title: "Plan", notes: "start" }, []);
+  await settle(laptop, other, hub);
   laptop.store.update(call.id, { title: "Plan B" });
   other.store.update(call.id, { notes: "from the Mini" });
-  await laptop.sync();
-  await other.sync();
-  await laptop.sync();
-  for (const mac of [hub, laptop, other]) {
+  await settle(laptop, other, hub);
+  for (const mac of everyone) {
     assert.equal(mac.store.get(call.id).title, "Plan B");
     assert.equal(mac.store.get(call.id).notes, "from the Mini");
     assert.deepEqual(mac.store.get(call.id).otherVersions, []);
   }
+  // Edits in turn, on top of each other, are not a conflict.
+  for (const [index, mac] of [other, laptop, other, other, laptop].entries()) {
+    mac.store.update(call.id, { notes: `turn ${index}` });
+    await settle(laptop, other, hub);
+  }
+  for (const mac of everyone) {
+    assert.equal(mac.store.get(call.id).notes, "turn 4");
+    assert.deepEqual(mac.store.get(call.id).otherVersions, []);
+  }
+  // Two changes in a row from one side, before the other has looked, aren't either.
+  other.store.update(call.id, { notes: "first" });
+  await other.sync();
+  other.store.update(call.id, { notes: "second" });
+  await settle(other, laptop, hub);
+  assert.equal(laptop.store.get(call.id).notes, "second");
+  assert.deepEqual(laptop.store.get(call.id).otherVersions, []);
+  // At the same moment: one shows and the other is kept, on every Mac.
   laptop.store.update(call.id, { notes: "laptop words" });
   other.store.update(call.id, { notes: "mini words" });
-  await laptop.sync();
-  await other.sync();
-  await laptop.sync();
-  for (const mac of [hub, laptop, other]) {
+  await settle(laptop, other, hub);
+  const shown = laptop.store.get(call.id).notes;
+  for (const mac of everyone) {
     const item = mac.store.get(call.id);
-    assert.equal(item.notes, "laptop words");
+    assert.equal(item.notes, shown);
     assert.deepEqual(
-      item.otherVersions.map(({ kind, text, from }) => ({ kind, text, from })),
-      [{ kind: "notes", text: "mini words", from: "Mini" }]
+      [item.notes, ...item.otherVersions.map((version) => version.text)].sort(),
+      ["laptop words", "mini words"]
     );
   }
   // Swapping keeps the other text; dismissing clears it everywhere.
-  const swapped = laptop.service.resolveVersion(
-    call.id,
-    laptop.store.get(call.id).otherVersions[0].id,
-    true
-  );
-  assert.equal(swapped.notes, "mini words");
-  assert.equal(swapped.otherVersions[0].text, "laptop words");
+  const [version] = laptop.store.get(call.id).otherVersions;
+  const swapped = laptop.service.resolveVersion(call.id, version.id, true);
+  assert.equal(swapped.notes, version.text);
+  assert.equal(swapped.otherVersions[0].text, shown);
   laptop.service.resolveVersion(call.id, swapped.otherVersions[0].id, false);
-  await laptop.sync();
-  await other.sync();
-  assert.equal(other.store.get(call.id).notes, "mini words");
-  assert.deepEqual(other.store.get(call.id).otherVersions, []);
+  await settle(laptop, other, hub);
+  for (const mac of everyone) {
+    assert.equal(mac.store.get(call.id).notes, version.text);
+    assert.deepEqual(mac.store.get(call.id).otherVersions, []);
+  }
 });
 
 test("an edit typed while the same notes arrive changed keeps both", (t) => {
@@ -303,21 +616,74 @@ test("an edit typed while the same notes arrive changed keeps both", (t) => {
   assert.equal(saved.otherVersions[0].text, "arrived");
 });
 
+test("a speaker name typed while others arrive changed loses none of them", (t) => {
+  const mac = makeMac(t, "MacBook");
+  const call = mac.addCall(speech("Hello"), []);
+  const speakers = { microphone: "Robin", "part-0:0": "Sam" };
+  mac.store.update(call.id, { speakers, syncedAt: "2026-12-27T00:00:00.000Z" });
+  const save = (patch) =>
+    mac.store.saveKeepingBoth(call.id, patch, mac.store.get(call.id).revision);
+  const added = save({ speakers: { "part-0:1": "Kim" } });
+  assert.deepEqual(added.speakers, { ...speakers, "part-0:1": "Kim" });
+  assert.equal((added.otherVersions || []).length, 0);
+  const renamed = save({ speakers: { microphone: "Robyn" } });
+  assert.equal(renamed.speakers.microphone, "Robyn");
+  assert.match(renamed.otherVersions[0].text, /Robin: Hello/);
+});
+
+test("clearing the last text of a synced call clears it elsewhere", async (t) => {
+  const hub = await makeHub(t);
+  const laptop = makeMac(t, "MacBook");
+  await join(laptop, hub);
+  const call = laptop.addCall({ title: "Mistake" }, []);
+  await settle(laptop, hub);
+  laptop.store.update(call.id, { title: "" });
+  await settle(laptop, hub);
+  assert.equal(hub.store.get(call.id).title, "");
+});
+
 test("a deleted call stays deleted there and stays put elsewhere", async (t) => {
   const hub = await makeHub(t);
   const laptop = makeMac(t, "MacBook");
   await join(laptop, hub);
   const first = laptop.addCall({ title: "Deleted on the laptop" });
   const second = laptop.addCall({ title: "Deleted on the hub" });
-  await laptop.sync();
+  await settle(laptop, hub);
   laptop.store.delete(first.id);
   hub.store.delete(second.id);
   laptop.store.update(second.id, { notes: "edited later" });
   await laptop.restart();
-  await laptop.sync();
+  await settle(laptop, hub);
   assert.deepEqual(laptop.store.index.ids, [second.id]);
   assert.deepEqual(hub.store.index.ids, [first.id]);
-  assert.equal(laptop.service.status().calls[second.id], "gone");
+  // The hub doesn't keep holding an update for a Mac that won't take it.
+  assert.deepEqual(held(hub), []);
+});
+
+test("deleting a call after it was sent doesn't cost a sleeping Mac or the phone its copy", async (t) => {
+  const hub = await makeHub(t);
+  const [laptop, asleep] = [makeMac(t, "MacBook"), makeMac(t, "Mini")];
+  for (const mac of [laptop, asleep]) await join(mac, hub, { links: "none" });
+  const phone = await addPhone(hub);
+  for (const from of [laptop, hub]) for (const to of [asleep, phone]) link(hub, from, to);
+  const calls = [laptop.addCall({ title: "Laptop's" }), hub.addCall({ title: "Studio's" })];
+  await settle(laptop, hub);
+  laptop.store.delete(calls[0].id);
+  hub.store.delete(calls[1].id);
+  await settle(laptop, hub);
+  assert.deepEqual((await phone.titles()).sort(), ["Laptop's", "Studio's"]);
+  for (const call of calls)
+    assert.equal((await phone.get(`/phone/calls/${call.id}/audio`)).status, 200);
+  await settle(asleep);
+  for (const call of calls) assert.equal(audioFiles(asleep, call).length, 2);
+  // Kept first and then deleted: taken back for good.
+  const secret = laptop.addCall({ title: "Taken back" });
+  await laptop.sync();
+  laptop.service.setSharing(secret.id, "keep");
+  laptop.store.delete(secret.id);
+  await settle(laptop, hub, asleep);
+  assert.equal(has(asleep, secret), false);
+  assert.equal((await phone.titles()).includes("Taken back"), false);
 });
 
 test("trimming or adding audio on one Mac never shortens or replaces it on another", async (t) => {
@@ -325,52 +691,59 @@ test("trimming or adding audio on one Mac never shortens or replaces it on anoth
   const laptop = makeMac(t, "MacBook");
   await join(laptop, hub);
   const call = laptop.addCall({}, [2, 3]);
-  await laptop.sync();
+  await settle(laptop, hub);
   const before = hub.store.get(call.id).audio.map((entry) => entry.file);
-  const directory = laptop.store.directory(call.id);
-  for (const entry of call.audio.slice(2)) fs.rmSync(path.join(directory, entry.file));
+  for (const file of audioFiles(laptop, call).slice(2)) fs.rmSync(file);
   laptop.store.update(call.id, { audio: call.audio.slice(0, 2), title: "Trimmed" });
-  await laptop.sync();
+  await settle(laptop, hub);
   hub.store.update(call.id, { notes: "note" });
-  await laptop.sync();
+  await settle(hub, laptop);
   assert.deepEqual(hub.store.get(call.id).audio.map((entry) => entry.file), before);
   assert.equal(hub.store.get(call.id).title, "Trimmed");
+  assert.equal(laptop.store.get(call.id).notes, "note");
   assert.equal(laptop.store.get(call.id).audio.length, 2);
-  // A later take arrives beside the others.
-  const more = hub.addCall({}, [1]);
-  const extra = hub.store.get(more.id).audio.map((entry) => entry.file);
-  fs.cpSync(
-    path.join(hub.store.directory(more.id), path.dirname(extra[0])),
-    path.join(directory, path.dirname(extra[0])),
-    { recursive: true }
-  );
-  laptop.store.update(call.id, {
-    audio: [
-      ...laptop.store.get(call.id).audio,
-      { file: extra[0], source: "microphone", offset: 5 },
-    ],
-  });
-  await laptop.sync();
-  assert.equal(hub.store.get(call.id).audio.length, before.length + 1);
+  // A later take arrives beside the others, whichever side recorded it.
+  for (const [mac, elsewhere] of [
+    [laptop, hub],
+    [hub, laptop],
+  ]) {
+    const more = mac.addCall({ sharing: "keep" }, [1]);
+    const [take] = mac.store.get(more.id).audio;
+    const folder = path.dirname(take.file);
+    fs.cpSync(
+      path.join(mac.store.directory(more.id), folder),
+      path.join(mac.store.directory(call.id), folder),
+      { recursive: true }
+    );
+    const count = elsewhere.store.get(call.id).audio.length;
+    mac.store.update(call.id, {
+      audio: [...mac.store.get(call.id).audio, { ...take, offset: 5 }],
+    });
+    await settle(mac, elsewhere);
+    assert.equal(elsewhere.store.get(call.id).audio.length, count + 1);
+  }
 });
 
-test("a call in use is left alone, and sync waits while this Mac records", async (t) => {
+test("a call in use is left alone, and sync waits while either Mac records", async (t) => {
   const hub = await makeHub(t);
   const laptop = makeMac(t, "MacBook");
   await join(laptop, hub);
   const call = laptop.addCall({ title: "One" });
-  laptop.recording = true;
-  await laptop.sync();
-  assert.deepEqual(hub.store.index.ids, []);
-  assert.equal(laptop.service.member.health, "paused");
-  laptop.recording = false;
-  await laptop.sync();
+  for (const mac of [laptop, hub]) {
+    mac.recording = true;
+    await settle(laptop, hub);
+    assert.deepEqual(hub.store.index.ids, []);
+    assert.deepEqual(held(hub), []);
+    assert.equal(laptop.service.member.health, "paused");
+    mac.recording = false;
+  }
+  await settle(laptop, hub);
   laptop.store.update(call.id, { title: "Two" });
   hub.busy.add(call.id);
-  await laptop.sync();
+  await settle(laptop, hub);
   assert.equal(hub.store.get(call.id).title, "One");
   hub.busy.clear();
-  await laptop.sync();
+  await settle(laptop, hub);
   assert.equal(hub.store.get(call.id).title, "Two");
 });
 
@@ -379,21 +752,9 @@ test("a finished call waits before it is sent, so there is time to mark it", asy
   const laptop = makeMac(t, "MacBook", { timing: { settleMs: 120000 } });
   await join(laptop, hub);
   const call = laptop.addCall();
-  await laptop.sync();
+  await settle(laptop, hub);
   assert.deepEqual(hub.store.index.ids, []);
   assert.equal(laptop.service.status().calls[call.id], "waiting");
-});
-
-test("earlier calls stay unless they are included or sent one at a time", async (t) => {
-  const hub = await makeHub(t);
-  const laptop = makeMac(t, "MacBook");
-  const earlier = laptop.addCall({ createdAt: "2026-01-05T10:00:00.000Z" });
-  await join(laptop, hub);
-  assert.deepEqual(hub.store.index.ids, []);
-  assert.equal(laptop.service.status().calls[earlier.id], "older");
-  laptop.service.setSharing(earlier.id, "mine");
-  await laptop.sync();
-  assert.deepEqual(hub.store.index.ids, [earlier.id]);
 });
 
 test("a full disk stops fetching without losing the call or blocking others", async (t) => {
@@ -403,11 +764,11 @@ test("a full disk stops fetching without losing the call or blocking others", as
   await join(laptop, hub);
   hub.addCall({ title: "Has audio" });
   const small = hub.addCall({ title: "Text only", notes: "x" }, []);
-  await laptop.sync();
+  await settle(hub, laptop);
   assert.deepEqual(laptop.store.index.ids, [small.id]);
   assert.equal(laptop.service.status().member.diskFull, true);
   free = 1e12;
-  await laptop.sync();
+  await settle(laptop);
   assert.equal(laptop.store.index.ids.length, 2);
   assert.equal(laptop.service.status().member.problems, 0);
 });
@@ -417,14 +778,12 @@ test("damaged audio is sent as it is instead of a shortened copy", async (t) => 
   const laptop = makeMac(t, "MacBook");
   await join(laptop, hub);
   const call = laptop.addCall();
-  const broken = path.join(laptop.store.directory(call.id), call.audio[0].file);
+  const [broken] = audioFiles(laptop, call);
   fs.writeFileSync(broken, Buffer.alloc(200000, 7));
-  await laptop.sync();
-  const entry = hub.store.get(call.id).audio[0];
-  assert.equal(path.extname(entry.file), ".caf");
-  assert.ok(
-    fs.readFileSync(path.join(hub.store.directory(call.id), entry.file)).equals(fs.readFileSync(broken))
-  );
+  await settle(laptop, hub);
+  const [copy] = audioFiles(hub, call);
+  assert.equal(path.extname(copy), ".caf");
+  assert.ok(fs.readFileSync(copy).equals(fs.readFileSync(broken)));
 });
 
 test("only paired devices get in, codes work once, and removal is immediate", async (t) => {
@@ -435,7 +794,7 @@ test("only paired devices get in, codes work once, and removal is immediate", as
     ["GET", "/sync/v1/changes"],
     ["GET", `/sync/v1/calls/${call.id}`],
     ["PUT", `/sync/v1/calls/${call.id}`],
-    ["PUT", `/sync/v1/uploads/${"a".repeat(64)}?size=1&offset=0`],
+    ["PUT", `/sync/v1/calls/${call.id}/uploads/${"a".repeat(64)}?offset=0`],
     ["GET", "/phone/calls"],
     ["GET", `/phone/calls/${call.id}/audio`],
   ])
@@ -460,9 +819,11 @@ test("only paired devices get in, codes work once, and removal is immediate", as
   assert.equal((await request(port, "GET", "/sync/v1/changes", { headers })).status, 401);
   assert.equal((await request(port, "DELETE", "/phone/calls", { headers })).status, 404);
   assert.equal((await request(port, "GET", "/phone/calls", { headers })).status, 200);
+  const [{ id }] = hub.service.files.devices;
+  assert.throws(() => hub.service.setLink({ from: id, to: "hub", on: true }));
   // The stored record can't be used as the token.
   assert.equal(JSON.stringify(hub.service.files.devices).includes(value), false);
-  hub.service.removeDevice(hub.service.files.devices[0].id);
+  hub.service.removeDevice(id);
   assert.equal((await request(port, "GET", "/phone/calls", { headers })).status, 401);
   // Five wrong tries end a code.
   const guessed = hub.service.createCode("mac");
@@ -474,65 +835,118 @@ test("only paired devices get in, codes work once, and removal is immediate", as
   assert.equal((await pair("mac", late.code)).status, 403);
 });
 
+test("removing a Mac cuts it off mid-transfer and deletes what was held for it", async (t) => {
+  const hub = await makeHub(t);
+  const [laptop, other] = [makeMac(t, "MacBook"), makeMac(t, "Mini")];
+  for (const mac of [laptop, other]) await join(mac, hub, { links: "none" });
+  link(hub, laptop, other);
+  laptop.addCall({}, [40]);
+  await settle(laptop);
+  assert.notDeepEqual(held(hub), []);
+  const { member } = other.service;
+  const report = member.report.bind(member);
+  let ended;
+  member.report = (...args) => {
+    const { connected } = hub.service.hub;
+    const [open] = [...connected].find(([, owner]) => owner === other.id) || [];
+    hub.service.removeDevice(other.id);
+    if (open) ended = open.destroyed;
+    return report(...args);
+  };
+  await other.sync();
+  assert.equal(ended, true);
+  assert.deepEqual(other.store.index.ids, []);
+  assert.deepEqual(held(hub), []);
+  assert.deepEqual(hub.service.files.links, []);
+  member.report = report;
+  await other.sync();
+  assert.equal(other.service.member.health, "notPaired");
+});
+
 test("the hub refuses other networks and malformed calls", async (t) => {
   const outside = await makeHub(t, "Studio", { service: { allowAddress: () => false } });
   await assert.rejects(request(outside.service.port, "GET", "/"));
   const hub = await makeHub(t);
   const laptop = makeMac(t, "MacBook");
   await join(laptop, hub);
-  const token = laptop.vault.read();
-  const put = (id, body) =>
-    request(hub.service.port, "PUT", `/sync/v1/calls/${id}`, {
-      headers: { Authorization: `Bearer ${token}` },
-      body: JSON.stringify(body),
-    });
+  const put = (id, body) => as(laptop, hub)("PUT", `calls/${id}`, body);
   const id = "11111111-1111-4111-8111-111111111111";
-  const document = { id, createdAt: "2026-12-27T00:00:00.000Z", title: "x" };
+  const document = { id, createdAt: new Date().toISOString(), title: "x" };
   const entry = { ext: ".flac", source: "system", offset: 0, size: 5, sha256: "a".repeat(64) };
   for (const key of ["../../escape", "take-x/../../y", "/etc/x", "session.json/x", "playback-1"])
     assert.equal((await put(id, { document, audio: [{ ...entry, key }] })).status, 400, key);
   assert.equal((await put("nope", { document, audio: [] })).status, 404);
+  assert.equal((await put("__proto__", { document, audio: [] })).status, 404);
   assert.equal((await put(id, { document: { ...document, id: "x" }, audio: [] })).status, 400);
-  assert.equal((await put(id, { document, audio: [{ ...entry, key: "a" }] })).status, 422);
+  // Announced audio that isn't what it claims to be is thrown away.
+  const announced = await put(id, { document, audio: [{ ...entry, key: "a" }] });
+  assert.deepEqual(announced.json().missing, [entry.sha256]);
+  const wrong = await request(
+    hub.service.port,
+    "PUT",
+    `/sync/v1/calls/${id}/uploads/${entry.sha256}?offset=0`,
+    { headers: { Authorization: `Bearer ${laptop.vault.read()}` }, body: "12345" }
+  );
+  assert.equal(wrong.status, 422);
+  await hub.sync();
   assert.deepEqual(hub.store.index.ids, []);
   assert.equal((await put(id, { document, audio: [] })).status, 200);
-  // An out-of-date write never lands on top of a newer one.
-  assert.equal((await put(id, { document: { ...document, title: "old" }, audio: [] })).status, 409);
+  await hub.sync();
   assert.equal(only(hub).title, "x");
 });
 
-test("a phone lists, searches, reads and plays with seeking", async (t) => {
+test("a phone lists, searches, reads and plays the calls sent to it, and no others", async (t) => {
   const hub = await makeHub(t);
-  const call = hub.addCall({ title: "Garden plan", notes: "Order seeds", ...speech("Plant in March") });
-  hub.addCall({ title: "Other" }, []);
-  const { code } = hub.service.createCode("phone");
-  const { port } = hub.service;
-  const page = await request(port, "GET", "/");
+  const laptop = makeMac(t, "MacBook");
+  await join(laptop, hub, { links: "none" });
+  const page = await request(hub.service.port, "GET", "/");
   assert.equal(page.status, 200);
   assert.match(page.headers["content-security-policy"], /default-src 'none'/);
-  assert.doesNotMatch(page.buffer.toString(), /Garden/);
-  const paired = await request(port, "POST", "/phone/pair", {
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ code }),
-  });
-  const headers = { cookie: paired.headers["set-cookie"][0].split(";")[0] };
-  const found = (await request(port, "GET", "/phone/calls?q=march", { headers })).json();
-  assert.deepEqual(found.calls.map((entry) => entry.title), ["Garden plan"]);
+  const [phone, stranger] = [await addPhone(hub), await addPhone(hub)];
+  link(hub, hub, phone);
+  link(hub, laptop, phone);
+  const call = hub.addCall({ title: "Garden plan", notes: "Order seeds", ...speech("Plant in March") });
+  hub.addCall({ title: "Other" }, []);
+  // One the Studio only holds in passing, for the phone.
+  const passing = laptop.addCall({ title: "From the laptop" });
+  await settle(hub, laptop);
+  assert.equal(has(hub, passing), false);
+  assert.deepEqual((await phone.titles()).sort(), ["From the laptop", "Garden plan", "Other"]);
+  const search = (query) => phone.get(`/phone/calls?q=${query}`).then((r) => r.json().calls);
+  const [found, ...rest] = await search("march");
+  assert.equal(found.title, "Garden plan");
+  assert.equal(rest.length, 0);
   // The preview shows the match, which is in the transcript and not the notes.
-  assert.equal(found.calls[0].preview, "Plant in March");
-  const detail = (await request(port, "GET", `/phone/calls/${call.id}`, { headers })).json();
+  assert.equal(found.preview, "Plant in March");
+  const detail = (await phone.get(`/phone/calls/${call.id}`)).json();
   assert.equal(detail.notes, "Order seeds");
   assert.deepEqual(detail.transcript, [{ start: 0, speaker: "Microphone", text: "Plant in March" }]);
-  const route = `/phone/calls/${call.id}/audio`;
-  const whole = await request(port, "GET", route, { headers });
-  assert.equal(whole.headers["content-type"], "audio/mpeg");
-  const part = await request(port, "GET", route, { headers: { ...headers, Range: "bytes=10-19" } });
-  assert.equal(part.status, 206);
-  assert.ok(part.buffer.equals(whole.buffer.subarray(10, 20)));
-  const past = await request(port, "GET", route, {
-    headers: { ...headers, Range: `bytes=${whole.buffer.length}-` },
-  });
-  assert.equal(past.status, 416);
+  assert.equal((await phone.get(`/phone/calls/${passing.id}`)).json().from, "MacBook");
+  for (const { id } of [call, passing]) {
+    const route = `/phone/calls/${id}/audio`;
+    const whole = await phone.get(route);
+    assert.equal(whole.headers["content-type"], "audio/mpeg");
+    const part = await phone.get(route, { Range: "bytes=10-19" });
+    assert.equal(part.status, 206);
+    assert.ok(part.buffer.equals(whole.buffer.subarray(10, 20)));
+    const past = await phone.get(route, { Range: `bytes=${whole.buffer.length}-` });
+    assert.equal(past.status, 416);
+    // The other phone is told nothing.
+    assert.equal((await stranger.get(route)).status, 404);
+    assert.equal((await stranger.get(`/phone/calls/${id}`)).status, 404);
+  }
+  assert.deepEqual((await stranger.get("/phone/calls")).json(), { calls: [], linked: false });
+  // The readable copy goes with the link, and within the hour.
+  const playing = hub.service.files.path("playing");
+  assert.equal(files(playing).length, 1);
+  fs.utimesSync(files(playing)[0], new Date(0), new Date(0));
+  hub.service.hub.clearPlayable(3600e3);
+  assert.deepEqual(files(playing), []);
+  await phone.get(`/phone/calls/${passing.id}/audio`);
+  link(hub, laptop, phone, { on: false });
+  assert.deepEqual(files(playing), []);
+  assert.equal((await phone.get(`/phone/calls/${passing.id}`)).status, 404);
+  assert.deepEqual((await phone.titles()).sort(), ["Garden plan", "Other"]);
 });
 
 test("unreadable settings switch sync off instead of guessing", async (t) => {
@@ -544,4 +958,22 @@ test("unreadable settings switch sync off instead of guessing", async (t) => {
   laptop.boot();
   assert.equal(laptop.service.config.mode, "off");
   assert.equal(laptop.service.config.workMac, null);
+  // Links that can't be read are links that are off.
+  await hub.service.stop();
+  fs.writeFileSync(hub.service.files.path("devices.json"), "{broken");
+  hub.boot();
+  assert.deepEqual(hub.service.files.links, []);
+});
+
+test("without a Tailscale tunnel nothing is sent, not even the code", async (t) => {
+  const hub = await makeHub(t);
+  const laptop = makeMac(t, "MacBook", { service: { address: () => null } });
+  laptop.service.files.setConfig({ port: hub.service.port });
+  const { code } = hub.service.createCode("mac");
+  await assert.rejects(
+    laptop.service.join({ address: "127.0.0.1", code, workMac: false }),
+    /unreachable/
+  );
+  assert.equal(hub.service.hub.activeCode().tries, 0);
+  assert.deepEqual(hub.service.files.devices, []);
 });
