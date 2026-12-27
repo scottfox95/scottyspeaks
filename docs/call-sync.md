@@ -1,64 +1,69 @@
-# Call sync: every call on every device
+# Call sync: you choose which device sends to which
 
-A call recorded on one Mac appears on the others with its audio, transcript, notes and title. A phone can find, read and play it. Sync is off on every Mac until it is turned on there.
+A call recorded on one Mac appears, with its audio, transcript, notes and title, on exactly the devices that Mac sends to. A phone can find, read and play calls. Sync is off on every Mac until it is turned on there, and a new device starts with every link off.
 
 ## Shape
 
-One Mac, the Studio, is the **hub**. The hub is ScottySpeaks itself, not a separate service: while the app is open, it listens on the Mac's Tailscale address and nowhere else. Every other Mac is a **member** that checks the hub once a minute, fetches what is new and sends what it has. Members never talk to each other. There is no cloud service, and Tailscale encrypts the traffic.
+One Mac, the Studio, is the **hub**: it passes calls between devices and enforces who gets what. The hub is ScottySpeaks itself, not a separate service. While the app is open it listens on the Mac's Tailscale address and nowhere else. Every Mac, the Studio included, sends to the hub and fetches from it about once a minute. There is no cloud service, and Tailscale encrypts the traffic.
 
-```text
-MacBook  ──┐
-           ├──►  Studio (hub, ScottySpeaks open)  ◄── phone (read and play only)
-Work Mac ──┘
-```
+## Who sends to whom
 
-## What moves, and when
+The hub keeps one list of links, each in one direction: *MacBook sends to Studio*, *Studio sends to phone*. Sending and receiving are separate, so a device can send to none, one or several others and receive from none, one or several. A phone can only receive. The hub's settings show every device and what it sends to on one screen, and that is the only place links change. Other Macs show their own lines.
 
-| | |
-|---|---|
-| **Moves** | Title, notes, transcript with speakers and timings, audio, date, length, and the name of the Mac that recorded it |
-| **Never moves** | Pinned folders, exported file paths, API keys, agent grants and drafts, errors, half-finished work |
-| **When** | Two minutes after a finished call was last changed, then about once a minute for edits. Nothing moves while that Mac is recording |
-| **Deletes** | Stay where they were made. The deleted call is not fetched again, and other Macs keep theirs |
-| **Trims** | A trim changes only that Mac's audio. Audio already on another Mac is never replaced or shortened |
+- **A sends to B** means calls *recorded on A* go to B. B never passes them on.
+- **A change B makes to that call** (notes, title, names) goes back to A only if B also sends to A. A then passes it to everyone it sends to. Otherwise the change stays on B.
+- **From when:** turning a link on sends calls recorded from then on. **Include earlier calls** sends the older ones too.
+- **Turning a link off** stops new calls and updates, including any still waiting to be delivered. What already arrived on a Mac stays there. A phone keeps no copies, so its calls disappear from it.
+- **One call:** on the Mac that recorded it, **Goes to** can be changed for that call alone, over the links.
 
-## Which calls may leave a Mac
+The hub checks the links on every request. A device is told only about calls meant for it. For any other call it gets the same "not found" as for one that doesn't exist, so not even a title or an id gets out.
 
-One function decides, `src/helpers/callSync/sharingRule.js`. The member, the hub and the phone page all ask it, and anything it does not recognise stays put.
+## What the Studio holds in passing
 
-1. Marked **Keep on this Mac** (**Stop syncing this call** once it has synced), or answered as a work call: stays, always.
+Every call passes through the Studio, even when the Studio is not one of the receivers.
+
+- It is held **encrypted** in a separate folder, never appears in the Studio's call list, and is **deleted once every chosen Mac has it**. After that the hub keeps only the call's id, date, checksums and who received it. No title, no text.
+- The key is made on the Studio and protected by macOS. This keeps a held call out of sight and unreadable on disk. It does **not** make it secret from the Studio itself: the app there can open it, because it has to for phones.
+- A call for a Mac that is asleep waits until that Mac fetches it. The screen shows how much is waiting and for whom.
+- A phone reads straight from the Studio, so a call sent to a phone stays held for as long as that link is on. If the Studio also has the call, the phone plays the Studio's copy and the audio isn't stored twice. While a phone plays a held call, a readable copy exists for up to an hour.
+
+If a call must not touch the Studio at all, don't send it anywhere: mark it **Keep on this Mac**.
+
+## Which calls may leave a Mac at all
+
+Links decide *where*. Before that, one function decides *whether*: `src/helpers/callSync/sharingRule.js`. It runs on the Mac that has the call, before anything is sent, and again before every piece of audio. Links and "Goes to" can't override it.
+
+1. Marked **Keep on this Mac**, or answered as a work call: stays, always.
 2. Sync is off on this Mac: stays.
-3. Arrived from another device: already shared, so edits sync back. On a work Mac, recording more audio into it asks the question first.
-4. Answered **Mine**: syncs.
-5. On a **work Mac**: asks "Aravo or mine?" once per call. Until it is answered the call stays, and says so.
-6. Older than the day sync was turned on, unless "include earlier calls" was chosen: stays, and can be sent one at a time.
-7. Otherwise: syncs.
+3. On a **work Mac**: asks "Aravo or mine?" once per call that has somewhere to go. Until it is answered the call stays, and says so. "Mine" follows the links. Recording more into a call that came from elsewhere asks too.
+4. Otherwise it may go where the links say.
 
-The rule is checked again before every piece of audio and before the final step, so changing the answer midway stops the copy and the hub throws the partial copy away. Marking a call after it has synced stops further updates, but can't recall copies already made. The app says this.
+Marking a call after it has synced stops updates, takes it off the phone and deletes anything still held for delivery. It can't recall copies already on other Macs, and the app says so.
+
+## When, offline and interrupted
+
+- Two minutes after a finished call was last changed, then within about a minute for edits. Macs don't exchange anything while either of them is recording.
+- A Mac that is asleep, offline or closed catches up at its next check. Audio resumes from the last byte that arrived. Each file is checked against its SHA-256, and a call appears only when all of its audio has arrived.
+- Two devices edit different parts: both edits are kept. Both edit the same part: one shows, and the other is kept beside it under **Another version**, to swap in or delete.
+- Deleting or trimming on one Mac never removes, replaces or shortens audio on another. A deleted call is not fetched again.
 
 ## Pairing
 
-On the hub, **Add a Mac** or **Add a phone** shows an eight-character code that works once, for ten minutes, and dies after five wrong tries. The other device enters it and gets its own long random token. The hub keeps only a fingerprint of the token. A Mac keeps its token encrypted by macOS, and a phone keeps it in a cookie that page scripts can't read. **Remove** on the hub cuts a device off at once. A phone token can only read.
-
-## Offline and interrupted
-
-- A Mac that is asleep, offline or closed catches up at its next check, or as soon as it wakes.
-- Audio resumes from the last byte that arrived. Each file is checked against its SHA-256 before use, and a call appears only when all of its audio has arrived.
-- Two Macs edit different parts of a call: both edits are kept. Both edit the same part: the hub's version shows, and the other is kept beside it under **Another version**, to swap in or delete.
-- The hub is off: members keep working and wait.
+On the hub, **Add a Mac** or **Add a phone** shows an eight-character code that works once, for ten minutes, and dies after five wrong tries. The other device gets its own long random token. The hub keeps only a fingerprint of it. A Mac keeps its token encrypted by macOS, a phone in a cookie that page scripts can't read. **Remove** cuts a device off at once, even mid-transfer, and deletes what was held only for it.
 
 ## Disk
 
-The recorder writes about 460 MB per hour. Copies are sent as 16-bit FLAC, about 135 MB per hour (measured on synthetic speech with room noise), so 10 hours of calls a week adds about 70 GB a year to each Mac. The original stays on the Mac that recorded it. A Mac with less than 2 GB to spare after a file stops fetching and says so.
+The recorder writes about 460 MB an hour. Copies are 16-bit FLAC, about 135 MB an hour (measured on synthetic speech with room noise). Ten hours of calls a week adds about 70 GB a year to each Mac that receives them. The Studio needs room for what is waiting, plus the same 70 GB a year if a phone receives calls the Studio itself doesn't. Below 2 GB free, a Mac stops fetching and says so.
 
 ## What Scott does once
 
 1. **Studio:** Call notes → settings → Sync → **Make this Mac the hub**. Keep ScottySpeaks open there.
-2. **Each other Mac:** install the version with sync and be signed in to the same Tailscale network. Enter the hub's address and code, and say whether it is your Mac or a work Mac (type "Aravo" as the work name).
+2. **Each other Mac:** install the version with sync, sign in to the same Tailscale network, enter the hub's address and code, and say whether it is your Mac or a work Mac (type "Aravo" as the work name).
 3. **Phone:** Tailscale on, open the link the hub shows, bookmark the page.
+4. **Studio:** under **Who sends to whom**, turn on the links you want. Nothing moves before this.
 
 ## Known limits
 
-- The phone page works only while ScottySpeaks is open on the Studio.
+- Nothing moves, and the phone page is down, while ScottySpeaks is closed on the Studio.
 - The work laptop needs Tailscale. If Aravo doesn't allow it there, that laptop can't join this way.
 - No automatic removal of old audio yet.
