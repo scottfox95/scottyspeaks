@@ -234,6 +234,7 @@ function initializeCoreManagers() {
   const callSync = require("./src/helpers/callSync/callSyncHandlers").registerCallSyncHandlers({
     app,
     ipcMain,
+    dialog,
     safeStorage: require("electron").safeStorage,
     powerMonitor: require("electron").powerMonitor,
     Notification: require("electron").Notification,

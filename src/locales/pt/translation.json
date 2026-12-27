@@ -1295,6 +1295,42 @@
     "deleteVersionHelp": "Este texto será perdido para sempre.",
     "localHelp": "Transcrita neste Mac com o modelo transferido. Sem recurso à nuvem.",
     "localTranscription": "Transcrição local",
+    "echad": {
+      "help": "Escolha a pasta onde o Echad recolhe ficheiros. Cada chamada, aqui e nos seus outros Macs, passa a ter um botão que dá ao Echad a transcrição e as notas. Nada é enviado sem esse toque.",
+      "cloud": "Se a pasta estiver no iCloud Drive, esses ficheiros também vão para o iCloud.",
+      "choose": "Escolher pasta",
+      "change": "Mudar pasta",
+      "savesTo": "As chamadas que dá ao Echad são guardadas em “{{folder}}”.",
+      "stop": "Desativar",
+      "give": "Dar esta chamada ao Echad",
+      "giveNew": "Dar a nova versão ao Echad",
+      "giveAgain": "Dar outra vez",
+      "what": "Envia a transcrição e as notas, sem áudio.",
+      "notesOnly": "Envia só as notas. Ainda não há transcrição.",
+      "see": "Ver o que o Echad recebe",
+      "seeHelp": "Um ficheiro de texto, guardado em {{hub}}. Sem áudio.",
+      "soon": "Vai para o Echad dentro de segundos.",
+      "noMore": "O Echad mantém essa cópia. As novas alterações não serão enviadas.",
+      "going": "A dar esta chamada ao Echad…",
+      "undo": "Anular",
+      "given": "Dada ao Echad: {{time}}.",
+      "changed": "A chamada mudou desde então.",
+      "mine": "É minha",
+      "blocked": {
+        "keep": "As chamadas mantidas neste Mac não podem ir para o Echad.",
+        "work": "As chamadas de {{work}} não podem ir para o Echad.",
+        "ask": "Responda primeiro a “{{question}}”.",
+        "empty": "Transcreva primeiro esta chamada."
+      },
+      "failed": {
+        "offline": "Não é possível contactar {{hub}}. Verifique se o Tailscale está ligado e se o ScottySpeaks está aberto lá.",
+        "recording": "Há uma gravação em curso. Tente novamente quando terminar.",
+        "takenBack": "O Mac que gravou esta chamada já não a partilha. Dê-a a partir de lá.",
+        "echadFolder": "{{hub}} não conseguiu guardar o ficheiro. Verifique lá a pasta do Echad nas definições das notas de chamadas.",
+        "echadOff": "A pasta do Echad já não está definida em {{hub}}. Escolha-a lá nas definições das notas de chamadas.",
+        "other": "Esta chamada não chegou ao Echad."
+      }
+    },
     "errors": {
       "address": "Introduza o endereço Tailscale do Mac central. Começa por 100.",
       "code": "Esse código está errado ou expirou. Obtenha um novo no Mac central.",
@@ -1302,7 +1338,10 @@
       "chooseMac": "Escolha de quem é este Mac.",
       "workHub": "Um Mac do trabalho não pode ser o central.",
       "hubOff": "O Mac central ainda não está a funcionar.",
-      "encryption": "O macOS não consegue guardar o emparelhamento em segurança neste momento."
+      "encryption": "O macOS não consegue guardar o emparelhamento em segurança neste momento.",
+      "echadFolder": "O ScottySpeaks não consegue guardar ficheiros nessa pasta. Escolha outra.",
+      "echadOff": "Escolha primeiro a pasta do Echad no Mac central.",
+      "echadRefused": "Esta chamada não pode ir para o Echad agora."
     },
     "phone": {
       "title": "Chamadas",

@@ -41,6 +41,17 @@ export interface WhereCalls {
   calls: Record<string, { title: string; createdAt: string }>;
   devices: Record<string, CallGroup[]>;
 }
+/** One call and Echad: whether it can be given, and what became of a tap. */
+export interface EchadCallState {
+  /** Why it can't be given now: the sharing rule's reason, in use, or no text. */
+  blocked: "keep" | "work" | "ask" | "off" | "unreadable" | "busy" | "empty" | null;
+  /** "soon": can still be undone. */
+  going: "soon" | "sending" | null;
+  failed: "offline" | "recording" | "takenBack" | "echadFolder" | "echadOff" | "other" | null;
+  givenAt: string | null;
+  /** The words changed since it was given. */
+  changed: boolean;
+}
 export interface CallSyncStatus {
   mode:"off" | "hub" | "member";
   on: boolean;
@@ -52,7 +63,11 @@ export interface CallSyncStatus {
   goesTo: Record<string, string[]>;
   /** Every other device, as last told by the hub. */
   devices: { id: string; kind: "mac" | "phone"; name: string }[];
+  /** By call id. Null until a folder for Echad is chosen on the hub. */
+  echad?: Record<string, EchadCallState> | null;
   hub: {
+    /** Where the hub saves calls given to Echad; empty when not set up. */
+    echadFolder?: string;
     state: "off" | "listening" | "noTailscale" | "portBusy" | "noKeychain";
     address: string | null;
     port: number;
@@ -112,5 +127,12 @@ export interface CallSyncAPI {
     versionId: string;
     use: boolean;
   }): Promise<MeetingResult<Meeting>>;
+  chooseEchadFolder(): Reply;
+  clearEchadFolder(): Reply;
+  /** Goes after a few seconds, unless undone. */
+  giveToEchad(args: { id: string; again?: boolean }): Reply;
+  undoGive(args: { id: string }): Reply;
+  /** Exactly the file Echad would get. */
+  echadFile(args: { id: string }): Promise<MeetingResult<{ name: string; text: string }>>;
   onChanged(callback: () => void): () => void;
 }

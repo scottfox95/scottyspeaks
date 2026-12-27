@@ -1295,6 +1295,42 @@
     "deleteVersionHelp": "This text will be gone for good.",
     "localHelp": "Transcribed on this Mac with your downloaded model. No cloud fallback.",
     "localTranscription": "Local transcription",
+    "echad": {
+      "help": "Choose the folder Echad picks files up from. Each call, here and on your other Macs, then has a button that gives Echad its transcript and notes. Nothing goes without that tap.",
+      "cloud": "If the folder is in iCloud Drive, those files go to iCloud too.",
+      "choose": "Choose folder",
+      "change": "Change folder",
+      "savesTo": "Calls you give to Echad are saved in “{{folder}}”.",
+      "stop": "Turn off",
+      "give": "Give this call to Echad",
+      "giveNew": "Give Echad the new version",
+      "giveAgain": "Give again",
+      "what": "Sends the transcript and notes, no audio.",
+      "notesOnly": "Sends the notes only. There is no transcript yet.",
+      "see": "See what Echad gets",
+      "seeHelp": "One text file, saved on {{hub}}. No audio.",
+      "soon": "Goes to Echad in a few seconds.",
+      "noMore": "Echad keeps that copy. New changes won't go.",
+      "going": "Giving this call to Echad…",
+      "undo": "Undo",
+      "given": "Given to Echad {{time}}.",
+      "changed": "The call has changed since.",
+      "mine": "It's mine",
+      "blocked": {
+        "keep": "Calls kept on this Mac can't go to Echad.",
+        "work": "{{work}} calls can't go to Echad.",
+        "ask": "Answer “{{question}}” first.",
+        "empty": "Transcribe this call first."
+      },
+      "failed": {
+        "offline": "Can't reach {{hub}}. Check that Tailscale is on and ScottySpeaks is open there.",
+        "recording": "A recording is running. Try again when it ends.",
+        "takenBack": "The Mac that recorded this call no longer shares it. Give it from there.",
+        "echadFolder": "{{hub}} couldn't save the file. Check Echad's folder in Call notes settings there.",
+        "echadOff": "Echad's folder is no longer set on {{hub}}. Choose it in Call notes settings there.",
+        "other": "This call didn't reach Echad."
+      }
+    },
     "errors": {
       "address": "Enter the hub's Tailscale address. It starts with 100.",
       "code": "That code is wrong or has expired. Get a new one on the hub.",
@@ -1302,7 +1338,10 @@
       "chooseMac": "Choose whose Mac this is.",
       "workHub": "A work Mac can't be the hub.",
       "hubOff": "The hub isn't running yet.",
-      "encryption": "macOS can't store the pairing securely right now."
+      "encryption": "macOS can't store the pairing securely right now.",
+      "echadFolder": "ScottySpeaks can't save files in that folder. Choose another one.",
+      "echadOff": "Choose Echad's folder on the hub first.",
+      "echadRefused": "This call can't go to Echad right now."
     },
     "phone": {
       "title": "Calls",

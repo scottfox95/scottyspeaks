@@ -47,6 +47,7 @@ class SyncCalls {
         audio,
         keys: audio.map(entryKey).sort(),
         blank: isBlank(document) && !audio.length,
+        hasText: !!document.notes.trim() || hasSpeech(document.speech),
         fingerprint: fingerprint(document),
       };
       this.cache.set(id, { stamp, value });
@@ -59,6 +60,14 @@ class SyncCalls {
     const call = this.summary(id);
     if (!call) return { send: false, reason: "unreadable" };
     return sharingDecision(call, this.files.config);
+  }
+  // Why this call can't be given to Echad right now, or null. The first reason
+  // is always sharingRule's.
+  whyNotEchad(id) {
+    const { send, reason } = this.decision(id);
+    if (!send) return reason;
+    if (this.busy(id)) return "busy";
+    return this.summary(id).hasText ? null : "empty";
   }
   // Where the links (or a choice for this one call) send a call recorded here,
   // as last told by the hub: { to: [device ids], reason }.

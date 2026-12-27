@@ -81,6 +81,11 @@ contextBridge.exposeInMainWorld("electronAPI", {
         "setSharing",
         "setDestinations",
         "resolveVersion",
+        "chooseEchadFolder",
+        "clearEchadFolder",
+        "giveToEchad",
+        "undoGive",
+        "echadFile",
       ].map((name) => [name, (args) => ipcRenderer.invoke(`callSync:${name}`, args)])
     ),
     onChanged: (callback) => {

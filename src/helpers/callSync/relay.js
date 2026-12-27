@@ -196,6 +196,13 @@ class Relay {
     this.tidy(id);
     this.files.saveState();
   }
+  // The Mac that recorded this call took it back (kept it, or sends it nowhere
+  // now), so a copy on another Mac isn't that Mac's to give to Echad.
+  takenBack(id, from, received) {
+    const entry = Object.hasOwn(this.entries, id) ? this.entries[id] : undefined;
+    if (entry) return entry.origin !== from && entry.stopped === true;
+    return received && !!this.files.state.takenBack?.[id];
+  }
   // Kept on the Mac that recorded it, or sent nowhere by choice.
   stop(id) {
     this.entries[id].stopped = true;
@@ -273,6 +280,7 @@ class Relay {
         .filter((device) => device.id !== me)
         .map(({ id, kind, name }) => ({ id, kind, name })),
       links: this.files.links.filter((link) => link.from === me || link.to === me),
+      echad: !!this.files.config.echadFolder,
       calls,
       replies,
       wants,
