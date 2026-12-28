@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const http = require("node:http");
 const net = require("node:net");
 const path = require("node:path");
+const { execFileSync } = require("node:child_process");
 const { makeMac, makeHub, join, link, settle } = require("./fixtures/callSync.cjs");
 
 const has = (mac, call) => mac.store.index.ids.includes(call.id);
@@ -203,6 +204,77 @@ test("marked while the hub can't be reached, it is taken back at the next contac
   assert.ok(entry(hub, two).stopped);
   await settle(other);
   assert.deepEqual(other.store.index.ids, []);
+});
+
+test("a call marked out of reach is taken back even when the hub records, before other news", async (t) => {
+  const hub = await makeHub(t);
+  const [laptop, other] = [makeMac(t, "MacBook"), makeMac(t, "Mini")];
+  await join(laptop, hub, { links: "none" });
+  await join(other, hub, { links: "none" });
+  link(hub, laptop, other);
+  link(hub, hub, laptop);
+  const arrived = hub.addCall({ title: "From the hub" }, []);
+  await settle(hub, laptop);
+  assert.ok(has(laptop, arrived));
+  const [one, two] = ["One", "Two"].map((title) => laptop.addCall({ title }, []));
+  await settle(laptop);
+  const reach = laptop.service.member.localAddress;
+  for (const [call, bothRecord] of [[one, false], [two, true]]) {
+    laptop.service.member.localAddress = () => null;
+    laptop.service.setSharing(call.id, "keep");
+    // Also waiting to be told: a copy deleted here, which a recording hub refuses.
+    if (bothRecord) laptop.store.delete(arrived.id);
+    await laptop.sync();
+    laptop.service.member.localAddress = reach;
+    hub.recording = true;
+    laptop.recording = bothRecord;
+    await laptop.sync();
+    assert.ok(entry(hub, call).stopped, call.title);
+    hub.recording = laptop.recording = false;
+  }
+  await settle(other);
+  assert.deepEqual(other.store.index.ids, []);
+});
+
+test("marked while its own audio is halfway out, the request is cut off and nothing stays on the hub", async (t) => {
+  const hub = await makeHub(t);
+  const laptop = makeMac(t, "MacBook", { timing: { chunkBytes: 4 * 1024 * 1024 } });
+  await join(laptop, hub);
+  const call = laptop.addCall({ title: "Kept" });
+  // Noise doesn't compress, so one piece is more than a connection takes at once.
+  for (const audio of laptop.store.get(call.id).audio)
+    execFileSync(require("ffmpeg-static"), [
+      ...["-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi"],
+      ...["-i", "anoisesrc=r=16000:d=400:a=0.3", "-c:a", "pcm_f32le"],
+      path.join(laptop.store.directory(call.id), audio.file),
+    ]);
+  const heldFiles = hub.service.hub.held;
+  const append = heldFiles.append.bind(heldFiles);
+  const { opened, open } = gate();
+  let reading = false;
+  heldFiles.append = async (...args) => {
+    reading = true;
+    await opened;
+    return append(...args);
+  };
+  const pass = laptop.sync();
+  await until(() => reading, "the upload started");
+  const { member } = laptop.service;
+  const stopSending = member.stopSending.bind(member);
+  let told;
+  member.stopSending = (id) => (told = stopSending(id));
+  const [request] = [...member.sending.keys()];
+  assert.ok(request.socket && !request.socket.connecting && !request.writableFinished);
+  laptop.service.setSharing(call.id, "keep");
+  assert.ok(request.destroyed);
+  await until(() => entry(hub, call).stopped, "taken back while the hub still reads");
+  await Promise.all([pass, told]);
+  // Only now does the hub get to what had arrived, after it was told to stop.
+  open();
+  await until(() => !hub.service.hub.uploading.size, "the hub let go of the upload");
+  assert.ok(!heldNames(hub).includes(call.id), "nothing of it stays held");
+  await settle(laptop, hub);
+  assert.ok(!heldNames(hub).includes(call.id) && !has(hub, call));
 });
 
 test("marked while it is on its way to Echad, but not sent yet, nothing is saved there", async (t) => {

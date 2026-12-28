@@ -496,6 +496,8 @@ class SyncHub {
       return { received: size, complete: true };
     } finally {
       this.uploading.delete(lock);
+      // Taken back meanwhile: what this wrote goes too.
+      this.relay.tidy(id);
     }
   }
   // The bytes of one track: what is held, or the copy from this Mac's library.

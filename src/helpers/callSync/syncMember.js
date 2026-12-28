@@ -199,8 +199,9 @@ class SyncMember {
     this.onChange();
   }
   async round() {
-    // Recording pauses copying, not taking back.
-    if (this.isRecording() && !this.closed && this.files.config.on) await this.withdraw();
+    // Recording, here or on the hub, pauses copying but not taking back.
+    if (this.closed || !this.files.config.on) throw failure("closed");
+    await this.withdraw();
     this.checkpoint();
     // The hub says so before anyone turns on a link from a work Mac.
     const work = isWorkMac(this.files.config) ? 1 : 0;
@@ -582,6 +583,8 @@ class SyncMember {
   // leave or have nowhere to go, and tells the hub about calls deleted here.
   async withdraw() {
     const { state } = this.files;
+    // First, and only with requests a recording hub accepts.
+    for (const id of Object.keys(state.calls)) await this.takeBack(id);
     for (const [id, how] of Object.entries(state.deletedOwn || {})) {
       await this.tell("DELETE", `calls/${id}${how === "leave" ? "?leave" : ""}`);
       delete state.deletedOwn[id];
@@ -592,7 +595,6 @@ class SyncMember {
       delete state.deletedCopies[id];
       this.files.saveState();
     }
-    for (const id of Object.keys(state.calls)) await this.takeBack(id);
   }
   async takeBack(id) {
     const known = this.files.state.calls[id];
