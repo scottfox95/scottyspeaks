@@ -24,7 +24,7 @@ export function CallAgentPanel({
   const api = window.electronAPI.callAgent;
   const [state, setState] = useState<CallAgentState | null>(null),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState(false),
+    [error, setError] = useState(""),
     [copied, setCopied] = useState(false),
     [filed, setFiled] = useState(false);
   const [handoff, setHandoff] = useState(""),
@@ -38,7 +38,7 @@ export function CallAgentPanel({
     api.state({ callId }).then((result) => {
       if (active) {
         if (result.success) setState(result.data);
-        else setError(true);
+        else setError("callAgent.actionFailed");
       }
     });
     return () => {
@@ -47,14 +47,18 @@ export function CallAgentPanel({
   }, [api, callId]);
   const act = async (work: () => Promise<void>) => {
     setBusy(true);
-    setError(false);
+    setError("");
     setCopied(false);
     setFiled(false);
     try {
       await flush();
       await work();
-    } catch {
-      setError(true);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "";
+      const notReady = message.startsWith("meetings.notReady.");
+      // An earlier preview may no longer be what the call holds.
+      if (notReady) setHandoff("");
+      setError(notReady ? message : "callAgent.actionFailed");
     } finally {
       setBusy(false);
     }
@@ -109,7 +113,7 @@ export function CallAgentPanel({
       </p>
       {error && (
         <p role="alert" className="text-sm text-destructive">
-          {t("callAgent.actionFailed")}
+          {t(error)}
         </p>
       )}
       {copied && (

@@ -9,6 +9,7 @@ import RecordingAlertBanner from "../RecordingAlertBanner";
 import { editable, changedFields, rebaseDraft } from "./meetingDraft";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { describeSpeakers, speakerLabels } from "../../utils/meetingSpeakers.mjs";
+import { exportBlock } from "../../utils/callTranscript.mjs";
 import { useTranslation } from "react-i18next";
 import {
   Plus,
@@ -473,6 +474,8 @@ export default function MeetingsView() {
   const recording = !!capture.id;
   const thisRecording = meeting?.id === capture.id;
   const transcribing = meeting?.status === "transcribing" || meeting?.status === "queued";
+  // Why Save Markdown would write a call with no transcript, if it would.
+  const notReady = meeting && exportBlock(meeting);
   const speakerEntries = useMemo(() => describeSpeakers(meeting || {}), [meeting]);
   const defaultLabels = useMemo(
     () => speakerLabels({ segments: meeting?.segments }, t),
@@ -1430,7 +1433,8 @@ export default function MeetingsView() {
                 </Button>
                 <Button
                   size="sm"
-                  disabled={busy || !destination}
+                  disabled={busy || !destination || !!notReady}
+                  aria-describedby={notReady ? "export-not-ready" : undefined}
                   onClick={() =>
                     act(async () => {
                       await flush();
@@ -1448,7 +1452,8 @@ export default function MeetingsView() {
                   <Button
                     size="sm"
                     variant="outline"
-                    disabled={busy || !destination}
+                    disabled={busy || !destination || !!notReady}
+                    aria-describedby={notReady ? "export-not-ready" : undefined}
                     onClick={() =>
                       act(async () => {
                         await flush();
@@ -1496,6 +1501,11 @@ export default function MeetingsView() {
                   </Button>
                 )}
               </div>
+              {notReady && (
+                <p id="export-not-ready" role="status" className="text-xs text-muted-foreground">
+                  {t(`meetings.notReady.${notReady}`)}
+                </p>
+              )}
               <p
                 className="truncate text-[11px] text-muted-foreground"
                 title={meeting.exportPath || folders.find((f) => f.id === destination)?.path}

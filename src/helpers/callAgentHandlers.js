@@ -5,6 +5,7 @@ const { CallAgentStore, buildCallEvidence } = require("./callAgentStore");
 const { createCallReader } = require("./callAgentReader");
 const { CallAgentBridge } = require("./callAgentBridge");
 const { timestamp } = require("./meetingStore");
+const { exportBlock } = require("../utils/callTranscript.mjs");
 const quoteShell = (value) => "'" + value.replace(/'/g, "'\\''") + "'";
 function configuration(app, endpoint) {
   const command = process.execPath,
@@ -128,8 +129,12 @@ function registerCallAgentHandlers({
     // independently of the ongoing grant required by every agent read.
     handoff: {
       keys: ["callId"],
-      run: ({ callId }) =>
-        handoff(buildCallEvidence(callId, createCallReader(meetingStore.root)(callId))),
+      run: ({ callId }) => {
+        const call = createCallReader(meetingStore.root)(callId);
+        const blocked = exportBlock(call);
+        if (blocked) throw Error(`meetings.notReady.${blocked}`);
+        return handoff(buildCallEvidence(callId, call));
+      },
     },
     getDraft: { keys: ["draftId"], run: ({ draftId }) => store.getDraft(draftId) },
     deleteDraft: {
@@ -180,8 +185,9 @@ function registerCallAgentHandlers({
         if (Buffer.byteLength(JSON.stringify(data)) > 5 * 1024 ** 2)
           throw Error("Agent response too large");
         return { success: true, data };
-      } catch {
-        return { success: false, error: "callAgent.actionFailed" };
+      } catch (error) {
+        const known = String(error?.message).startsWith("meetings.notReady.");
+        return { success: false, error: known ? error.message : "callAgent.actionFailed" };
       }
     });
   app.on("before-quit", () => {

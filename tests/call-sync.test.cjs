@@ -559,8 +559,8 @@ test("a copy stays out of Echad's reach after its Mac was a work Mac for a while
   const folder = path.join(hub.root, "echad");
   fs.mkdirSync(folder);
   hub.service.setEchadFolder(folder);
-  const call = laptop.addCall({ title: "Copied first", notes: "Words" });
-  const free = hub.addCall({ title: "The hub's own", notes: "Words" });
+  const call = laptop.addCall({ title: "Copied first", transcript: "Words", status: "ready" });
+  const free = hub.addCall({ title: "The hub's own", transcript: "Words", status: "ready" });
   await settle(laptop, hub);
   assert.ok(has(hub, call));
   // Nothing is sent again, so the copy itself never hears of it.
@@ -583,7 +583,7 @@ test("trimming away what a work Mac recorded into a call doesn't free it for Ech
   const hub = await makeHub(t);
   const laptop = makeMac(t, "Work laptop");
   await join(laptop, hub, { workMac: true });
-  const shared = hub.addCall({ title: "Studio call", notes: "Words" });
+  const shared = hub.addCall({ title: "Studio call", transcript: "Words", status: "ready" });
   await settle(hub, laptop);
   const { calls } = laptop.service;
   assert.equal(calls.whyNotEchad(shared.id), null);

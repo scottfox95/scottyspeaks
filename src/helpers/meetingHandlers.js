@@ -809,7 +809,13 @@ function registerMeetingHandlers({
           throw new Error("Invalid delete action");
         return { success: true, data: await method(args || {}) };
       } catch (error) {
-        return { success: false, error: String(error.message || error).slice(0, 700) };
+        const message = String(error.message || error);
+        return {
+          success: false,
+          error: message.startsWith("meetings.notReady.")
+            ? translate(message, "This call has no transcript yet.")
+            : message.slice(0, 700),
+        };
       }
     });
   app.on("before-quit", () => {

@@ -1329,8 +1329,7 @@
       "changed": "Da allora la chiamata è cambiata.",
       "blocked": {
         "keep": "Le chiamate conservate su questo Mac non possono andare a Echad.",
-        "work": "Le chiamate registrate su un Mac di lavoro non possono andare a Echad.",
-        "empty": "Trascrivi prima questa chiamata."
+        "work": "Le chiamate registrate su un Mac di lavoro non possono andare a Echad."
       },
       "failed": {
         "offline": "Impossibile raggiungere {{hub}}. Controlla che Tailscale sia attivo e che ScottySpeaks sia aperto lì.",
@@ -1394,6 +1393,14 @@
     }
   },
   "meetings": {
+    "notReady": {
+      "recording": "Questa chiamata è ancora in registrazione. Interrompila e trascrivila prima.",
+      "pending": "La trascrizione non è ancora pronta. Questa chiamata è in fase di trascrizione.",
+      "untranscribed": "Non c’è ancora una trascrizione. Trascrivi prima questa chiamata.",
+      "failed": "Nessuna trascrizione: la registrazione o la trascrizione non è stata completata. Trascrivi questa chiamata per riprovare.",
+      "silent": "Nessuna trascrizione: non è stato trovato parlato in questa registrazione.",
+      "nothing": "Non c’è ancora nulla in questa chiamata."
+    },
     "lowDiskError": "Sono liberi meno di 2 GB di spazio su disco. Libera spazio prima di registrare una chiamata.",
     "title": "Note delle chiamate",
     "subtitle": "Registra la conversazione. Conservala insieme al tuo lavoro.",

@@ -1329,8 +1329,7 @@
       "changed": "此后通话有改动。",
       "blocked": {
         "keep": "保留在这台 Mac 上的通话不能交给 Echad。",
-        "work": "在工作用 Mac 上录制的通话不能交给 Echad。",
-        "empty": "请先转录此通话。"
+        "work": "在工作用 Mac 上录制的通话不能交给 Echad。"
       },
       "failed": {
         "offline": "无法连接 {{hub}}。请确认 Tailscale 已开启，且那台 Mac 上的 ScottySpeaks 已打开。",
@@ -1394,6 +1393,14 @@
     }
   },
   "meetings": {
+    "notReady": {
+      "recording": "此通话仍在录制。请先停止录制并转录。",
+      "pending": "转录尚未完成。此通话正在转录。",
+      "untranscribed": "还没有转录文本。请先转录此通话。",
+      "failed": "没有转录文本：录制或转录未完成。请重新转录此通话。",
+      "silent": "没有转录文本：此录音中未发现语音。",
+      "nothing": "此通话中还没有任何内容。"
+    },
     "lowDiskError": "可用磁盘空间不足 2 GB。录制通话前请先释放空间。",
     "title": "通话笔记",
     "subtitle": "记录对话，并与工作资料一起保存。",

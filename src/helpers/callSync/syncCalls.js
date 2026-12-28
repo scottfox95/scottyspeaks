@@ -5,6 +5,7 @@ const { sharingDecision, echadDecision, recordedAtWork, isWorkMac } = require(".
 const { toDocument, fingerprint, isBlank, hasSpeech, toItemPatch } = require("./callDocument");
 const { entryKey } = require("./audioCopies");
 const { audience } = require("./links");
+const { exportBlock } = require("../../utils/callTranscript.mjs");
 
 const ACTIVE = ["recording", "queued", "transcribing"];
 
@@ -49,7 +50,7 @@ class SyncCalls {
         audio,
         keys: audio.map(entryKey).sort(),
         blank: isBlank(document) && !audio.length,
-        hasText: !!document.notes.trim() || hasSpeech(document.speech),
+        exportBlock: exportBlock(item),
         fingerprint: fingerprint(document),
       };
       this.cache.set(id, { stamp, value });
@@ -71,7 +72,7 @@ class SyncCalls {
     const { send, reason } = echadDecision(call, this.files.config);
     if (!send) return reason;
     if (this.busy(id)) return "busy";
-    return call.hasText ? null : "empty";
+    return call.exportBlock;
   }
   // This Mac's links, as last told by the hub. Out of a work Mac, only those
   // turned on by someone who was told that every call goes.

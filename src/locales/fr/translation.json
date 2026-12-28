@@ -1329,8 +1329,7 @@
       "changed": "L’appel a changé depuis.",
       "blocked": {
         "keep": "Les appels gardés sur ce Mac ne peuvent pas aller à Echad.",
-        "work": "Les appels enregistrés sur un Mac professionnel ne peuvent pas aller à Echad.",
-        "empty": "Transcrivez d’abord cet appel."
+        "work": "Les appels enregistrés sur un Mac professionnel ne peuvent pas aller à Echad."
       },
       "failed": {
         "offline": "{{hub}} est injoignable. Vérifiez que Tailscale est activé et que ScottySpeaks y est ouvert.",
@@ -1394,6 +1393,14 @@
     }
   },
   "meetings": {
+    "notReady": {
+      "recording": "Cet appel est en cours d’enregistrement. Arrêtez-le, puis transcrivez-le d’abord.",
+      "pending": "La transcription n’est pas encore prête. Cet appel est en cours de transcription.",
+      "untranscribed": "Pas encore de transcription. Transcrivez d’abord cet appel.",
+      "failed": "Pas de transcription : l’enregistrement ou la transcription ne s’est pas terminé. Transcrivez cet appel pour réessayer.",
+      "silent": "Pas de transcription : aucune parole n’a été trouvée dans cet enregistrement.",
+      "nothing": "Il n’y a encore rien dans cet appel."
+    },
     "lowDiskError": "Moins de 2 Go d'espace disque sont libres. Libérez de l'espace avant d'enregistrer un appel.",
     "title": "Notes d’appel",
     "subtitle": "Enregistrez la conversation. Conservez-la avec votre travail.",

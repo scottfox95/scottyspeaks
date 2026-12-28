@@ -168,6 +168,39 @@ async function finished(store, id) {
   }
   throw Error("Transcription did not settle");
 }
+test("a call can't be saved before its transcript is ready, and says so in plain words", async (t) => {
+  const a = setup(t);
+  const { store } = a.service;
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "ss-meeting-folder-"));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const args = { id: a.meeting.id, folderId: store.pinFolder(folder).id };
+  store.update(a.meeting.id, { status: "recorded" });
+  await assert.rejects(a.invoke("file", args), {
+    message: "There's no transcript yet. Transcribe this call first.",
+  });
+  await a.invoke("transcribe", { id: a.meeting.id });
+  await assert.rejects(a.invoke("file", args), { message: /isn't ready yet/ });
+  assert.deepEqual(fs.readdirSync(folder), []);
+  await finished(store, a.meeting.id);
+  const { path: file } = await a.invoke("file", args);
+  assert.match(fs.readFileSync(file, "utf8"), /Synthetic local words/);
+});
+test("a failed transcription says it failed instead of saving a blank file", async (t) => {
+  const a = setup(t, 1, {
+    localText: () => {
+      throw new Error("Made-up failure");
+    },
+  });
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "ss-meeting-folder-"));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  await a.invoke("transcribe", { id: a.meeting.id });
+  await finished(a.service.store, a.meeting.id);
+  await assert.rejects(
+    a.invoke("file", { id: a.meeting.id, folderId: a.service.store.pinFolder(folder).id }),
+    { message: /There's no transcript: the recording or transcription didn't finish/ }
+  );
+  assert.deepEqual(fs.readdirSync(folder), []);
+});
 test("local meeting job prepares audio, persists transcript, and never contacts cloud", async (t) => {
   const a = setup(t);
   const original = global.fetch;
