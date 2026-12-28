@@ -3,6 +3,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { withFolderLabels } = require("./folderLabels");
 const { speakerLabels } = require("../utils/meetingSpeakers.mjs");
+const { exportBlock, noTranscriptLine } = require("../utils/callTranscript.mjs");
 const ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const hash = (value) => crypto.createHash("sha256").update(value).digest("hex");
 // Compact, and flushed to disk before the rename, so power loss leaves either
@@ -80,7 +81,7 @@ function renderMarkdown(meeting) {
           .map((s) => `**[${timestamp(s.start)}] ${labels.get(s.speaker)}:** ${s.text}`)
           .join("\n\n")
       : meeting.transcript;
-  return `---\nmeeting_id: ${meeting.id}\ndate: ${JSON.stringify(meeting.createdAt)}\nprovider: ${JSON.stringify(meeting.provider || "import")}\n---\n\n# ${title}\n\n## Notes\n\n${meeting.notes || ""}\n\n## Transcript\n\n${transcript || ""}\n`;
+  return `---\nmeeting_id: ${meeting.id}\ndate: ${JSON.stringify(meeting.createdAt)}\nprovider: ${JSON.stringify(meeting.provider || "import")}\n---\n\n# ${title}\n\n## Notes\n\n${meeting.notes || ""}\n\n## Transcript\n\n${noTranscriptLine(meeting) || transcript}\n`;
 }
 class MeetingStore {
   constructor(root) {
@@ -457,6 +458,8 @@ class MeetingStore {
     if (!folder) throw new Error("Select a pinned folder");
     if (fs.realpathSync(folder.path) !== folder.path)
       throw new Error("The destination folder moved");
+    const blocked = exportBlock(item);
+    if (blocked) throw new Error(`meetings.notReady.${blocked}`);
     const content = renderMarkdown(item);
     let destination;
     if (!asCopy && item.exportFolderId === folderId && item.exportPath) {

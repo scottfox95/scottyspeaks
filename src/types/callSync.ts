@@ -39,10 +39,18 @@ export interface WhereCalls {
   calls: Record<string, { title: string; createdAt: string }>;
   devices: Record<string, CallGroup[]>;
 }
+/** Why a call can't be exported; from utils/callTranscript.mjs. */
+export type ExportBlock =
+  | "recording"
+  | "pending"
+  | "untranscribed"
+  | "failed"
+  | "silent"
+  | "nothing";
 /** One call and Echad: whether it can be given, and what became of a tap. */
 export interface EchadCallState {
-  /** Why it can't be given now: the sharing rule's reason, in use, or no text. */
-  blocked: "keep" | "work" | "off" | "unreadable" | "busy" | "empty" | null;
+  /** Why it can't be given now: the sharing rule's reason, in use, or no transcript. */
+  blocked: "keep" | "work" | "off" | "unreadable" | "busy" | ExportBlock | null;
   /** "soon": can still be undone. */
   going: "soon" | "sending" | null;
   failed: "offline" | "recording" | "takenBack" | "echadFolder" | "echadOff" | "other" | null;

@@ -93,8 +93,9 @@ export function EchadRow({
     if (acted.current && document.activeElement === document.body) row.current?.focus();
   }, [step]);
   if (!echad || echad.blocked === "off" || echad.blocked === "unreadable") return null;
-  // Not finished: still recording or being transcribed, or nothing in it yet.
-  if (echad.blocked === "busy" || (echad.blocked === "empty" && !meeting.audio.length)) return null;
+  // In use for a moment, or nothing in it yet.
+  if (echad.blocked === "busy" || (echad.blocked === "nothing" && !meeting.audio.length))
+    return null;
 
   const { blocked, going, failed, givenAt, changed } = echad;
   const hub = status.hub ? status.deviceName : status.member?.hubName || status.member?.hubAddress;
@@ -121,7 +122,9 @@ export function EchadRow({
         given,
         stopped
           ? t("callSync.echad.noMore")
-          : t(`callSync.echad.blocked.${blocked}`),
+          : blocked === "keep" || blocked === "work"
+            ? t(`callSync.echad.blocked.${blocked}`)
+            : t(`meetings.notReady.${blocked}`),
       ]
     : going
       ? [t(going === "soon" ? "callSync.echad.soon" : "callSync.echad.going")]

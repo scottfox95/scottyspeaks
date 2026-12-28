@@ -112,6 +112,10 @@ async function runCopy() {
       });
       return call.id;
     },
+    // As if Transcribe audio had finished.
+    transcribed({ id, transcript }) {
+      meetings.store.update(id, { transcript, status: "ready", needsTranscription: false });
+    },
     calls: () =>
       meetings.store.list().map(({ id }) => {
         const item = meetings.store.get(id);
@@ -397,9 +401,20 @@ async function runBoth() {
       () => laptop.ask("js", `document.querySelector('#meeting-title')?.value==='From the hub'`),
       "hub call open"
     );
+    // Its audio isn't transcribed: the button is off and says so until it is.
+    const off = `[...document.querySelectorAll('[data-echad=untranscribed] button')].some((b)=>b.disabled&&b.innerText.trim()==='Give this call to Echad')`;
+    await until(() => laptop.ask("js", off), "no giving without a transcript");
+    assert.ok(await laptop.has("There's no transcript yet. Transcribe this call first."));
+    if (process.env.CALL_SYNC_SHOTS)
+      await laptop.ask("shot", path.join(process.env.CALL_SYNC_SHOTS, "d-no-transcript.png"));
+    await laptop.ask("transcribed", {
+      id: (await laptop.call("From the hub")).id,
+      transcript: "Paint comes Tuesday.",
+    });
+    await until(() => laptop.has("Sends the transcript and notes"), "ready to give");
     await laptop.press("Give this call to Echad");
     await laptop.press("Undo");
-    await until(() => laptop.has("Sends the notes only."), "the call given back");
+    await until(() => laptop.has("Sends the transcript and notes"), "the call given back");
     await laptop.press("Give this call to Echad");
     await until(() => laptop.has("Given to Echad"), "the call given");
     const given = fs.readdirSync(drop);
@@ -407,7 +422,7 @@ async function runBoth() {
     assert.match(given[0], /^\d{4}-\d\d-\d\d Call - From the hub\.md$/);
     assert.match(
       fs.readFileSync(path.join(drop, given[0]), "utf8"),
-      /## Notes\n\nBring the ladders\n/
+      /## Notes\n\nBring the ladders\n\n## Transcript\n\nPaint comes Tuesday\.\n/
     );
     step("A tap saved that one call in Echad's folder; undo and a work Mac's calls didn't");
 

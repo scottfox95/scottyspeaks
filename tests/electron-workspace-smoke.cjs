@@ -240,6 +240,17 @@ app.whenReady().then(async () => {
     await click("workspace.markMoment");
     await waitFor(() => /\[01:0[5-9]\]/.test(store.get(newId).notes), "timestamped moment saves");
     await type("#meeting-title", "Marked call");
+    // Nothing to save while it records: the button is off and says why.
+    await waitFor(
+      () =>
+        js(
+          "document.querySelector('#export-not-ready')?.textContent===window.testT('meetings.notReady.recording') &&!!document.querySelector('button[aria-describedby=export-not-ready]:disabled')"
+        ),
+      "export waits for a transcript"
+    );
+    await waitFor(() => store.get(newId).title === "Marked call", "title saves");
+    store.update(newId, { transcript: "Made-up words." });
+    await waitFor(() => js("!document.querySelector('#export-not-ready')"), "export is ready");
     await click("meetings.file");
     await waitFor(() => !!store.get(newId).exportPath, "Markdown file saves");
     assert.match(fs.readFileSync(store.get(newId).exportPath, "utf8"), /\[01:0[5-9]\]/);

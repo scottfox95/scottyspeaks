@@ -151,7 +151,10 @@ class CallAgentStore {
     const content = buildCallEvidence(callId, call);
     // Permission is re-read immediately before returning source content.
     if (this.permission(callId).id !== grant.id) throw new Error("Call sharing permission changed");
-    return { ...content, grantId: grant.id, sharedAt: grant.createdAt };
+    // Says why a transcript is blank, so an agent never takes it for a silent call.
+    const { missingTranscript } = require("../utils/callTranscript.mjs");
+    const transcriptStatus = missingTranscript(call) || "ready";
+    return { ...content, transcriptStatus, grantId: grant.id, sharedAt: grant.createdAt };
   }
   list() {
     return fs

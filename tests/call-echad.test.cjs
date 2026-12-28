@@ -181,7 +181,20 @@ test("undo, closing the app and a call in use all send nothing", async (t) => {
   mac.busy.add(call.id);
   assert.equal(state(mac, call).blocked, "busy");
   mac.busy.clear();
-  assert.equal(state(mac, mac.addCall({ title: "No words yet" })).blocked, "empty");
+  // Not transcribed, failed or silent: it says which, notes or not, and nothing goes.
+  for (const [blocked, fields] of [
+    ["recording", { notes: "x", status: "recording" }],
+    ["pending", { notes: "x", status: "transcribing" }],
+    ["untranscribed", { notes: "x" }],
+    ["failed", { notes: "x", status: "interrupted" }],
+    ["silent", { status: "ready" }],
+  ]) {
+    const wordless = mac.addCall({ title: "No words", ...fields });
+    assert.equal(state(mac, wordless).blocked, blocked);
+    assert.throws(() => mac.service.giveToEchad(wordless.id), /echadRefused/);
+  }
+  assert.equal(state(mac, mac.addCall({ title: "Blank" }, [])).blocked, "nothing");
+  assert.deepEqual(texts(folder), []);
   // The Studio is recording: it says so, and a second try works.
   hub.recording = true;
   assert.equal((await give(mac, call)).failed, "recording");

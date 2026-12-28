@@ -1329,8 +1329,7 @@
       "changed": "A chamada mudou desde então.",
       "blocked": {
         "keep": "As chamadas mantidas neste Mac não podem ir para o Echad.",
-        "work": "As chamadas gravadas num Mac do trabalho não podem ir para o Echad.",
-        "empty": "Transcreva primeiro esta chamada."
+        "work": "As chamadas gravadas num Mac do trabalho não podem ir para o Echad."
       },
       "failed": {
         "offline": "Não é possível contactar {{hub}}. Verifique se o Tailscale está ligado e se o ScottySpeaks está aberto lá.",
@@ -1394,6 +1393,14 @@
     }
   },
   "meetings": {
+    "notReady": {
+      "recording": "Esta chamada ainda está a ser gravada. Pare a gravação e transcreva-a primeiro.",
+      "pending": "A transcrição ainda não está pronta. Esta chamada está a ser transcrita.",
+      "untranscribed": "Ainda não há transcrição. Transcreva primeiro esta chamada.",
+      "failed": "Não há transcrição: a gravação ou a transcrição não terminou. Transcreva esta chamada para tentar de novo.",
+      "silent": "Não há transcrição: não foi encontrada fala nesta gravação.",
+      "nothing": "Ainda não há nada nesta chamada."
+    },
     "lowDiskError": "Há menos de 2 GB de espaço livre em disco. Libere espaço antes de gravar uma chamada.",
     "title": "Notas de chamadas",
     "subtitle": "Capture a conversa. Guarde-a junto com o seu trabalho.",

@@ -1329,8 +1329,7 @@
       "changed": "Das Gespräch wurde seitdem geändert.",
       "blocked": {
         "keep": "Gespräche, die auf diesem Mac bleiben, können nicht an Echad gehen.",
-        "work": "Auf einem Arbeits-Mac aufgenommene Gespräche können nicht an Echad gehen.",
-        "empty": "Transkribiere dieses Gespräch zuerst."
+        "work": "Auf einem Arbeits-Mac aufgenommene Gespräche können nicht an Echad gehen."
       },
       "failed": {
         "offline": "{{hub}} ist nicht erreichbar. Prüfe, ob Tailscale an ist und ScottySpeaks dort geöffnet ist.",
@@ -1394,6 +1393,14 @@
     }
   },
   "meetings": {
+    "notReady": {
+      "recording": "Dieses Gespräch wird noch aufgenommen. Beende die Aufnahme und transkribiere es zuerst.",
+      "pending": "Das Transkript ist noch nicht fertig. Dieses Gespräch wird gerade transkribiert.",
+      "untranscribed": "Es gibt noch kein Transkript. Transkribiere dieses Gespräch zuerst.",
+      "failed": "Kein Transkript: Die Aufnahme oder Transkription wurde nicht abgeschlossen. Transkribiere dieses Gespräch, um es erneut zu versuchen.",
+      "silent": "Kein Transkript: In dieser Aufnahme wurde keine Sprache gefunden.",
+      "nothing": "Dieses Gespräch ist noch leer."
+    },
     "lowDiskError": "Weniger als 2 GB Speicherplatz sind frei. Gib Speicherplatz frei, bevor du einen Anruf aufnimmst.",
     "title": "Gesprächsnotizen",
     "subtitle": "Zeichne das Gespräch auf. Bewahre es bei deiner Arbeit auf.",

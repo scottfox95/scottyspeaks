@@ -17,6 +17,7 @@ test("deletes only registered call data; preserves exports, pins, key and other 
   const a = store.create(),
     b = store.create();
   const folder = store.pinFolder(root);
+  store.update(a.id, { notes: "Notes" });
   const exported = store.file(a.id, folder.id).path;
   fs.writeFileSync(path.join(store.root, "openrouter-key.enc"), "secret");
   fs.writeFileSync(path.join(store.directory(a.id), "audio.caf"), "audio");

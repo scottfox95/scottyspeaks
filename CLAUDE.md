@@ -701,6 +701,10 @@ Screen recordings page (sidebar / ⌘4) → `src/components/screen/ScreenRecordi
 - **Never fail silently**: both recorders call `onAlert` for every stop the person didn't request; `recordingAlerts.js` turns that into a notification, a tray ⚠ (`TrayManager.setRecordingAlert`) and a `RecordingAlertBanner` that stays until dismissed. Pass `requestedBy: "user"` to `stop()` from user actions or you'll raise a false alert.
 - **Watchdog**: `health` is `verifying` → `ok` once the output file grows, `stalled` after 20 s without growth (alert, recorder keeps running). Video-only screen recordings aren't stall-checked: a static screen writes nothing.
 
+### Exporting a call
+- **`src/utils/callTranscript.mjs` decides whether a call can be exported**, for the screens and the main process. Save Markdown, Save a copy, "Give this call to Echad" and the agent handoff all ask `exportBlock()`; a new way out must too. Its reasons are the `meetings.notReady.*` strings.
+- A call whose transcript is still to come (recording, transcribing, never transcribed, failed) is refused even if it has notes. Notes go alone only when none is coming: no recording, or no speech found. The file then says "(No transcript…)".
+
 ### Stream Deck Pedal
 - `src/helpers/pedalManager.js` (@elgato-stream-deck/node). Default: left=tap-toggle, middle=hold-to-talk, right=voice command. Config: `userData/pedal-config.json`, UI in Settings → Hotkeys + onboarding.
 - Voice command mode: spoken instruction applied to selected text (Cmd+C capture via `clipboard.captureSelection`) or last dictation; `src/services/polish/voiceCommand.ts`.

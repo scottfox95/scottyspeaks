@@ -84,6 +84,7 @@ test("optional bridge construction and startup failures preserve human handlers 
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const meetings = new MeetingStore(path.join(root, "calls"));
   const call = meetings.create();
+  meetings.update(call.id, { notes: "Synthetic notes" });
   for (const bridgeFactory of [
     () => {
       throw Error("private runtime unavailable");

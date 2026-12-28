@@ -1329,8 +1329,7 @@
       "changed": "The call has changed since.",
       "blocked": {
         "keep": "Calls kept on this Mac can't go to Echad.",
-        "work": "Calls recorded on a work Mac can't go to Echad.",
-        "empty": "Transcribe this call first."
+        "work": "Calls recorded on a work Mac can't go to Echad."
       },
       "failed": {
         "offline": "Can't reach {{hub}}. Check that Tailscale is on and ScottySpeaks is open there.",
@@ -1394,6 +1393,14 @@
     }
   },
   "meetings": {
+    "notReady": {
+      "recording": "This call is still recording. Stop it and transcribe it first.",
+      "pending": "The transcript isn't ready yet. This call is still being transcribed.",
+      "untranscribed": "There's no transcript yet. Transcribe this call first.",
+      "failed": "There's no transcript: the recording or transcription didn't finish. Transcribe this call to try again.",
+      "silent": "There's no transcript: no speech was found in this recording.",
+      "nothing": "There's nothing in this call yet."
+    },
     "lowDiskError": "Less than 2 GB of disk space is free. Free up space before recording a call.",
     "title": "Call notes",
     "subtitle": "Capture the conversation. Keep it with the work.",

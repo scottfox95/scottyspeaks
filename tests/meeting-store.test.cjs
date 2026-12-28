@@ -27,7 +27,7 @@ test("filing keeps existing files and detects external edits", (t) => {
   const first = store.file(a.id, pin.id);
   assert.match(fs.readFileSync(first.path, "utf8"), /My notes/);
   const second = store.create();
-  store.save(second.id, { title: "Review" }, second.revision);
+  store.save(second.id, { title: "Review", notes: "Other notes" }, second.revision);
   assert.notEqual(store.file(second.id, pin.id).path, first.path);
   fs.writeFileSync(first.path, "Outside edit");
   assert.throws(() => store.file(a.id, pin.id), /outside/i);
@@ -96,6 +96,7 @@ test("save a copy in the same folder keeps an externally edited original", (t) =
   const { root, store } = fixture(t);
   const pin = store.pinFolder(root);
   const a = store.create();
+  store.update(a.id, { notes: "My notes" });
   const first = store.file(a.id, pin.id);
   fs.writeFileSync(first.path, "External version");
   const copy = store.file(a.id, pin.id, { asCopy: true });
