@@ -15,9 +15,9 @@ export function missingTranscript(call) {
   if (hasWords(call)) return null;
   if (call.status === "recording") return "recording";
   if (call.status === "queued" || call.status === "transcribing") return "pending";
-  // Imported, typed or received without its recording: none is coming.
-  if (!call.audio?.length) return "nothing";
   if (call.status === "interrupted") return "failed";
+  // Typed, or received without its recording.
+  if (!call.audio?.length) return "nothing";
   if (call.status !== "ready" || call.needsTranscription) return "untranscribed";
   return call.transcriptEdited ? "nothing" : "silent";
 }
@@ -25,11 +25,14 @@ export function missingTranscript(call) {
 /**
  * Why a call can't be exported now, or null. Each reason is a
  * meetings.notReady.* string. Notes go out on their own only when no transcript
- * is still to come.
+ * is still to come; a recording that failed without saving any audio has none.
  */
 export function exportBlock(call) {
   const missing = missingTranscript(call);
-  const settled = missing === "nothing" || missing === "silent";
+  const settled =
+    missing === "nothing" ||
+    missing === "silent" ||
+    (missing === "failed" && !call.audio?.length);
   return settled && call.notes?.trim() ? null : missing;
 }
 
@@ -37,7 +40,7 @@ export function exportBlock(call) {
 export function noTranscriptLine(call) {
   const missing = missingTranscript(call);
   if (!missing) return null;
-  return missing === "silent"
-    ? "(No transcript: no speech was found in this recording.)"
-    : "(No transcript.)";
+  if (missing === "silent") return "(No transcript: no speech was found in this recording.)";
+  if (missing === "failed") return "(No transcript: the recording didn't finish.)";
+  return "(No transcript.)";
 }

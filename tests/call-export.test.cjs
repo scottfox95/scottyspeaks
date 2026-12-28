@@ -90,6 +90,15 @@ test("notes go alone only when no transcript is still to come, and the file says
   }
 });
 
+test("a recording lost before any audio was saved keeps its notes, and says it failed", (t) => {
+  const { store, pin, add } = fixture(t);
+  const lost = add({ status: "interrupted" });
+  assert.throws(() => store.file(lost.id, pin.id), /notReady\.failed/);
+  store.update(lost.id, { notes: "Two ladders" });
+  const text = fs.readFileSync(store.file(lost.id, pin.id).path, "utf8");
+  assert.match(text, /Two ladders[^]*\(No transcript: the recording didn't finish\.\)/);
+});
+
 test("a transcript that is there always exports, and an existing file is never blanked", (t) => {
   const { store, pin, add } = fixture(t);
   // Transcribing again keeps the old words until the new ones arrive.

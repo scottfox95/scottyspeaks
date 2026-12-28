@@ -71,8 +71,7 @@ class SyncCalls {
     if (!call) return "unreadable";
     const { send, reason } = echadDecision(call, this.files.config);
     if (!send) return reason;
-    if (this.busy(id)) return "busy";
-    return call.exportBlock;
+    return call.exportBlock || (this.busy(id) ? "busy" : null);
   }
   // This Mac's links, as last told by the hub. Out of a work Mac, only those
   // turned on by someone who was told that every call goes.

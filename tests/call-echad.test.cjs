@@ -183,6 +183,8 @@ test("undo, closing the app and a call in use all send nothing", async (t) => {
   mac.busy.clear();
   // Not transcribed, failed or silent: it says which, notes or not, and nothing goes.
   for (const [blocked, fields] of [
+    ["recording", { notes: "x", status: "recording" }],
+    ["pending", { notes: "x", status: "transcribing" }],
     ["untranscribed", { notes: "x" }],
     ["failed", { notes: "x", status: "interrupted" }],
     ["silent", { status: "ready" }],

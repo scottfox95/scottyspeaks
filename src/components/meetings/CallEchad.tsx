@@ -93,7 +93,7 @@ export function EchadRow({
     if (acted.current && document.activeElement === document.body) row.current?.focus();
   }, [step]);
   if (!echad || echad.blocked === "off" || echad.blocked === "unreadable") return null;
-  // Not finished: still recording or being transcribed, or nothing in it yet.
+  // In use for a moment, or nothing in it yet.
   if (echad.blocked === "busy" || (echad.blocked === "nothing" && !meeting.audio.length))
     return null;
 
