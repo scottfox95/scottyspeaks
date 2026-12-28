@@ -282,8 +282,9 @@ class SyncHub {
     const device = this.authenticate(request, "mac");
     const work = url.searchParams.get("work");
     if (parts[0] === "changes" && work) this.setWork(device, work !== "0");
-    // Recording comes first: Macs wait until it ends.
-    if (this.isRecording()) throw new HttpError(423, "recording");
+    // Recording comes first: Macs wait until it ends. Taking a call back is one
+    // small file change and doesn't wait.
+    if (this.isRecording() && method !== "DELETE") throw new HttpError(423, "recording");
     if (method === "GET" && parts[0] === "changes" && parts.length === 1)
       return json(response, 200, this.relay.changesFor(device.id));
     const [collection, id, part, item] = parts;

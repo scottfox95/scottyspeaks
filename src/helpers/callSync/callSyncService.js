@@ -283,6 +283,7 @@ class CallSyncService {
     if (!SHARING.includes(sharing)) throw new Error("Invalid choice");
     if (sharing !== "mine") this.undoGive(id);
     const item = this.store.update(id, { sharing });
+    if (sharing !== "mine") void this.member?.stopSending(id);
     this.onChange();
     return item;
   }
@@ -352,7 +353,8 @@ class CallSyncService {
       this.giving.delete(id);
     } catch (error) {
       // Marked, deleted or recorded into since the tap: the call says why itself.
-      if (error.code === "refused" || !this.calls.has(id)) this.giving.delete(id);
+      if (["refused", "withdrawn"].includes(error.code) || !this.calls.has(id))
+        this.giving.delete(id);
       else {
         const known = { paused: "recording", recording: "recording" };
         const failed = ["takenBack", "echadFolder", "echadOff"].includes(error.code)

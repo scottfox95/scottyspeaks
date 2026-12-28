@@ -112,6 +112,8 @@ async function runCopy() {
       });
       return call.id;
     },
+    // How long a new call waits before it is sent.
+    settle: (ms) => void (sync.member.settleMs = ms),
     // As if Transcribe audio had finished.
     transcribed({ id, transcript }) {
       meetings.store.update(id, { transcript, status: "ready", needsTranscription: false });
@@ -447,14 +449,22 @@ async function runBoth() {
     assert.equal(await laptop.call("Changed after keeping"), undefined);
     assert.equal(await again.call("Work call"), undefined);
     assert.equal(await again.call("Answered before"), undefined);
-    // One that is kept before it was ever sent never leaves at all.
+    // One that is kept before it was ever sent never leaves at all. The wait is
+    // the app's own while it is marked; then it is over for every call.
+    await laptop.ask("settle", 120000);
     await laptop.ask("addCall", { title: "Kept from the start", notes: "Private" });
     await until(() => laptop.has("Kept from the start"), "the last call listed");
     await laptop.ask(
       "js",
       `window.electronAPI.callSync.setSharing({id:${JSON.stringify((await laptop.call("Kept from the start")).id)},sharing:'keep'})`
     );
-    await sleep(3000);
+    await laptop.ask("settle", 0);
+    // A pass sends calls newest first, so a second one after this call arrived
+    // has been past the kept one as well.
+    for (const title of ["Sent after it", "And after that"]) {
+      await laptop.ask("addCall", { title, notes: "Not private" });
+      await until(() => again.call(title), `${title} on the hub`);
+    }
     assert.equal(await again.call("Kept from the start"), undefined);
     assert.equal(await laptop.call("Before any link"), undefined);
     step("“Keep on this Mac” stopped further changes leaving, and the work call never left");
