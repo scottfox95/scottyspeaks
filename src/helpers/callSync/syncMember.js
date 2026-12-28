@@ -68,6 +68,7 @@ class SyncMember {
     this.closed = false;
     this.running = null;
     this.requests = new Set();
+    this.sending = new Map(); // request with a call's content -> { id, ended }
     this.progress = null;
     // idle | ok | offline | notPaired | paused
     this.health = "idle";
@@ -82,7 +83,8 @@ class SyncMember {
 
   // ---- transport ---------------------------------------------------------
   // Node's http, not Electron's: a work Mac's web proxy must never see this.
-  open(method, route, { body, headers = {}, token, address, timeout = 60000 } = {}) {
+  // `content` is the id of the call whose words or audio the body carries.
+  open(method, route, { body, headers = {}, token, address, timeout = 60000, content } = {}) {
     const { host: hub, port } = this.target();
     const host = address || hub;
     if (!this.allowAddress(host)) return Promise.reject(failure("badAddress"));
@@ -108,7 +110,12 @@ class SyncMember {
         resolve
       );
       this.requests.add(request);
-      request.on("close", () => this.requests.delete(request));
+      const ended = new Promise((done) => request.once("close", done));
+      if (content) this.sending.set(request, { id: content, ended });
+      request.on("close", () => {
+        this.requests.delete(request);
+        this.sending.delete(request);
+      });
       request.setTimeout(timeout, () => request.destroy(failure("timeout")));
       request.on("error", (error) => reject(failure(error.code || "offline")));
       request.end(body);
@@ -192,6 +199,9 @@ class SyncMember {
     this.onChange();
   }
   async round() {
+    // Recording, here or on the hub, pauses copying but not taking back.
+    if (this.closed || !this.files.config.on) throw failure("closed");
+    await this.withdraw();
     this.checkpoint();
     // The hub says so before anyone turns on a link from a work Mac.
     const work = isWorkMac(this.files.config) ? 1 : 0;
@@ -483,6 +493,7 @@ class SyncMember {
             ? { base: known.base }
             : { sendTo, includes: Object.fromEntries(includes) }),
         },
+        content: id,
         timeout: 5 * 60000,
       });
       record.version = String(reply.version);
@@ -520,7 +531,7 @@ class SyncMember {
     if (this.calls.whyNotEchad(id)) throw this.local("refused");
     const { received } = this.calls.summary(id);
     const value = { gift, received, again, request };
-    const { at } = await this.json("POST", `calls/${id}/echad`, { value });
+    const { at } = await this.json("POST", `calls/${id}/echad`, { value, content: id });
     // Deleted here while it was on its way.
     if (!this.calls.has(id)) return;
     (this.files.state.given ||= {})[id] = { at: String(at), print };
@@ -559,6 +570,7 @@ class SyncMember {
         this.mustSend(id);
         state = await this.json("PUT", `${route}?offset=${offset}`, {
           body: buffer,
+          content: id,
           timeout: 5 * 60000,
         });
         this.report("sending", state.complete ? manifest.size : state.received, manifest.size);
@@ -571,6 +583,8 @@ class SyncMember {
   // leave or have nowhere to go, and tells the hub about calls deleted here.
   async withdraw() {
     const { state } = this.files;
+    // First, and only with requests a recording hub accepts.
+    for (const id of Object.keys(state.calls)) await this.takeBack(id);
     for (const [id, how] of Object.entries(state.deletedOwn || {})) {
       await this.tell("DELETE", `calls/${id}${how === "leave" ? "?leave" : ""}`);
       delete state.deletedOwn[id];
@@ -581,24 +595,38 @@ class SyncMember {
       delete state.deletedCopies[id];
       this.files.saveState();
     }
-    for (const [id, known] of Object.entries(state.calls)) {
-      const call = this.calls.summary(id);
-      if (!call) continue;
-      const { send } = this.calls.decision(id);
-      if (call.received) {
-        // A change on its way back that nobody has fetched yet.
-        if (!known.sent || send) continue;
-        await this.tell("DELETE", `calls/${id}`);
-        known.sentBefore = sentSoFar(known);
-        delete known.sent;
-      } else {
-        if (!known.offered || known.stopped) continue;
-        if (send && this.calls.destinations(id).to.length) continue;
-        await this.tell("DELETE", `calls/${id}`);
-        Object.assign(known, { stopped: true, complete: false });
-      }
-      this.files.saveState();
+  }
+  async takeBack(id) {
+    const known = this.files.state.calls[id];
+    const call = this.calls.summary(id);
+    if (!known || !call) return;
+    const { send } = this.calls.decision(id);
+    if (call.received) {
+      // A change on its way back that nobody has fetched yet.
+      if (!known.sent || send) return;
+      await this.tell("DELETE", `calls/${id}`);
+      known.sentBefore = sentSoFar(known);
+      delete known.sent;
+    } else {
+      if (!known.offered || known.stopped) return;
+      if (send && this.calls.destinations(id).to.length) return;
+      await this.tell("DELETE", `calls/${id}`);
+      Object.assign(known, { stopped: true, complete: false });
     }
+    this.files.saveState();
+  }
+  // A call was just marked to stay. What hasn't left this Mac yet doesn't, and
+  // the hub is told now, whatever a pass is doing. If it can't be reached, the
+  // next pass tells it.
+  async stopSending(id) {
+    const inFlight = [...this.sending].filter(([, sending]) => sending.id === id);
+    for (const [request] of inFlight)
+      // Cut short, a request is worthless to the hub. One that has left whole is
+      // waited for instead: overtaking it would let it share the call again.
+      if (!request.writableFinished || request.socket?.connecting)
+        request.destroy(failure("withdrawn"));
+    await Promise.all(inFlight.map(([, { ended }]) => ended));
+    if (!this.closed) await this.takeBack(id).catch(() => {});
   }
 }
 

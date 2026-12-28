@@ -59,6 +59,8 @@ Links decide *where*. Before that, one function decides *whether*: `src/helpers/
 
 Work Macs used to ask "Aravo or mine?" about each call. That question is gone. A call that was answered as Aravo's, or never answered, counts as **Keep on this Mac**, and so does any value the rule doesn't know. Only a person choosing **Sync this call** releases one.
 
+A new call waits two minutes before it is sent, so there is time to mark it. Marking takes effect at once, also in the middle of a sync: a request that hasn't fully left is cut off, and the hub is told right away, even while either Mac records. If the hub can't be reached, it is told at the next contact. `tests/call-sync-keep.test.cjs` covers each of these moments.
+
 Marking a call after it has synced stops updates, takes it off the phone and deletes anything still held for delivery. It can't recall copies already on other Macs, and the app says so.
 
 ## Giving one call to Echad
